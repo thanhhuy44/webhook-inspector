@@ -19,33 +19,33 @@
 - Retry storms on 3xx/4xx or replay merging with old chains → TASK-1.4/1.5: 302/404 never retried; backoff math + max attempts asserted; replay starts fresh chain with next monotonic attemptNumber.
 - Secret leakage in deliveries/API/logs → TASK-1.5/1.6: secret only returned by own `endpoint.get/create/update/rotateSecret`, masked by default in UI, never logged.
 
-## Execution order — UI sớm (MVP → hoàn thiện)
+## Execution order — Priority (P0 UI sớm → P1 → P2 hoàn thiện)
 
-> **Rule cho AI chạy auto:** làm **M1 → M2 → M3**, không theo số task tăng dần. Ở **M1**, mỗi task chỉ cần happy-path + test chạy được + UI thao tác được; retry/backoff đầy đủ, SSRF guard, error matrix, e2e và README đầy đủ dồn sang **M3**. Không đánh dấu `[x]` cho yêu cầu thuộc M3.
+> **Rule cho AI chạy auto:** làm theo **priority P0 → P1 → P2**, không theo số task tăng dần và không gắn mốc ngày. Ở **P0**, mỗi task chỉ cần happy-path + test chạy được + UI thao tác được; retry/backoff đầy đủ, SSRF guard, error matrix, e2e và README đầy đủ dồn sang **P2**. Không đánh dấu `[x]` cho yêu cầu thuộc P2.
 
-### M1 — Demo slice (UI capture + verify + replay, sớm nhất)
+### P0 — Demo slice (priority cao nhất: UI capture + verify + replay)
 
 1. `0.1` foundation (healthz + CI tối thiểu + xoá todo)
 2. `0.2` workspace schema + signup provisioning
 3. `0.3` app shell + nav (Endpoints)
 4. `1.1` schema endpoints/deliveries/forward_attempts/jobs + slug & secret helpers
 5. `1.2` HMAC `signPayload` / `verifySignature`
-6. `1.3` `POST /hooks/{slug}` happy path: store exact `bytea` body + headers + signature verdict, insert attempt #1 + queued job, return `202` (405/410/413/431/error matrix → M3)
-7. `1.4` **chỉ bounded forward 2xx happy path + worker claim `FOR UPDATE SKIP LOCKED` + hop-by-hop/X-Webhook-* headers** (SSRF guard, backoff, retry chain, stale reclaim → M3)
-8. `1.5` **chỉ `endpoint.create/list/get`, `delivery.list/get`, `delivery.replay` happy path** (rotate/derived filter/pagination/isolation error tests → M3)
+6. `1.3` `POST /hooks/{slug}` happy path: store exact `bytea` body + headers + signature verdict, insert attempt #1 + queued job, return `202` (405/410/413/431/error matrix → P2)
+7. `1.4` **chỉ bounded forward 2xx happy path + worker claim `FOR UPDATE SKIP LOCKED` + hop-by-hop/X-Webhook-* headers** (SSRF guard, backoff, retry chain, stale reclaim → P2)
+8. `1.5` **chỉ `endpoint.create/list/get`, `delivery.list/get`, `delivery.replay` happy path** (rotate/derived filter/pagination/isolation error tests → P2)
 9. `1.6` UI: endpoints list + create, endpoint detail (ingest URL + secret masked/reveal + copy), deliveries list, delivery detail Body/Headers/Attempts + Replay button
 10. `2.1` `/demo/receiver` + seed rút gọn: demo user, Endpoint A trỏ tới `${APP_URL}/demo/receiver`, 4 deliveries (3 valid/1 invalid, gồm 1 attempt succeeded + 1 retry chain `502 → 200` seeded), Endpoint B không forward
 11. `2.3` **chỉ Dockerfile + README tối thiểu (pitch + demo login + curl mẫu) + deploy Coolify**
 
-**M1 Gate:** `bun run lint && bun run test && bun run build` xanh · login demo · xem deliveries + retry chain · bấm Replay thấy attempt mới succeed qua `/demo/receiver` · curl có signature tạo delivery mới · live URL chạy được.
+**P0 Gate:** `bun run lint && bun run test && bun run build` xanh · login demo · xem deliveries + retry chain · bấm Replay thấy attempt mới succeed qua `/demo/receiver` · curl có signature tạo delivery mới · live URL chạy được.
 
-### M2 — Replay & retry chắc chắn
+### P1 — Replay & retry chắc chắn
 
 Hoàn thiện `1.4` (SSRF guard per-attempt, backoff `5000 * 4^retryCount`, max attempts, 3xx/4xx permanent, timeout/network retry, stale reclaim) + `1.5` (replay fresh chain, attempt numbering, rotate, derived `forwardStatus` filter) + `1.6` (2s polling, filters, secret rotate UI).
 
-**M2 Gate:** 502 → retry 200 tự động; 404/302 không retry; forward tới localhost/private IP bị chặn; replay vẫn chạy khi chain cũ đang retry.
+**P1 Gate:** 502 → retry 200 tự động; 404/302 không retry; forward tới localhost/private IP bị chặn; replay vẫn chạy khi chain cũ đang retry.
 
-### M3 — Hoàn thiện theo spec đầy đủ
+### P2 — Hoàn thiện theo spec đầy đủ
 
 Bổ sung `1.3` full error matrix + unbounded-body protection + binary preservation test, `1.5` full isolation/pagination tests, `2.1` seed đủ 12 deliveries/2 endpoints, `2.2` Playwright 3 flow, `2.3` README đầy đủ (screenshots, architecture, HMAC signing verified live, measured numbers) + full gate.
 
