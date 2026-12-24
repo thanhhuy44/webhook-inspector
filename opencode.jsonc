@@ -1,0 +1,28 @@
+{
+  // Native V2 project config (https://opencode.ai/docs/config). Intentionally minimal:
+  // model, plugins, and MCP servers are inherited from ~/.config/opencode/opencode.json.
+  // project-rules.md loads automatically via `instructions` (below); other .opencode/rules/*.md
+  // files are read on demand via the `rules` reference. experimental.todo restores todowrite.
+  "$schema": "https://opencode.ai/config.json",
+  "instructions": [
+    ".opencode/rules/project-rules.md"
+  ],
+  "references": {
+    "rules": {
+      "path": "./.opencode/rules",
+      "description": "Project rules — read the relevant file before changing code: feature-pattern.md (feature modules), testing-rules.md (Vitest), development-lifecycle.md (schema→oRPC→loader→UI), code-style.md (TypeScript style), tech-stack.md (stack examples), knowledge-retrieval-and-honesty.md (verify docs live)",
+    },
+  },
+  "formatter": true,
+  "watcher": {
+    "ignore": [
+      "dist/**",
+      ".output/**",
+      "node_modules/**",
+      "coverage/**",
+    ],
+  },
+  "experimental": {
+    "todo": true,
+  },
+}

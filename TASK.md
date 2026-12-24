@@ -1,0 +1,150 @@
+# webhook-inspector — TASK.md
+
+> **For agentic workers:** Read `AGENTS.md` (source of truth) and this file in order. One task = one deliverable + one Gate. Write the failing test first, implement, pass, run the Gate, then tick the task and record real evidence. Do not build Non-goals.
+
+**Goal:** Ship a public, deployed webhook tool that captures exact request bytes, verifies HMAC signatures, forwards with durable exponential-backoff retries, and lets users replay deliveries.
+
+**Architecture:** Public `POST /hooks/{slug}` route inserts delivery + first attempt + queued job in one transaction and returns `202` immediately; a single-replica Postgres `FOR UPDATE SKIP LOCKED` worker performs bounded, SSRF-guarded forwards and schedules retries; oRPC session procedures own management UI.
+
+**Tech Stack:** TanStack Start/Router/Query, React 19, TypeScript strict, oRPC, Drizzle ORM + PostgreSQL 16, better-auth, shadcn/ui (Base UI), Tailwind CSS v4, plain `fetch` forwarding, Vitest + Testing Library + Playwright, Bun.
+
+**Spec:** `AGENTS.md` (archived copy: `docs/superpowers/specs/2026-12-24-webhook-inspector-design.md`).
+
+**Global Constraints:** `bun`/`bunx` only · no Redis, no queue library, no new runtime deps beyond template + `@playwright/test` dev · body ≤1 MB, headers ≤32 KB, forward ≤5s, default 5 attempts with 5000 ms × 4^retryCount, worker poll 1000 ms, stale job 60,000 ms · UUID PKs via `crypto.randomUUID()` · arrow functions only, explicit types, no `any` · context-mocked feature tests · no fabricated metrics · no `.env*` commits · `/healthz` returns `{ ok: true }`.
+
+**Review Focus (highest-risk inputs, each pinned to a task):**
+- HMAC over re-encoded body instead of exact raw bytes → TASK-1.2/1.3: known vector + binary payload stored as `bytea` and verified byte-for-byte.
+- Inline outbound fetch or unbounded body buffering in ingest → TASK-1.3: global `fetch` not called during ingest; >1 MB returns `413 payload_too_large`.
+- SSRF via stored `forwardUrl` changed after endpoint creation → TASK-1.4: re-validate DNS/IP per attempt, block private/link-local/CGNAT/IPv4-mapped IPv6; `ALLOW_PRIVATE_FORWARD` dev-only.
+- Retry storms on 3xx/4xx or replay merging with old chains → TASK-1.4/1.5: 302/404 never retried; backoff math + max attempts asserted; replay starts fresh chain with next monotonic attemptNumber.
+- Secret leakage in deliveries/API/logs → TASK-1.5/1.6: secret only returned by own `endpoint.get/create/update/rotateSecret`, masked by default in UI, never logged.
+
+## Summary
+
+| Phase | Theme | Tasks | Status |
+| --- | --- | --- | --- |
+| 0 | Foundation, workspace, shell | 0.1–0.3 | 0/3 |
+| 1 | Schema, ingest, signature, forwarder/worker, API, UI | 1.1–1.6 | 0/6 |
+| 2 | Demo receiver, seed, e2e, deploy, README | 2.1–2.3 | 0/3 |
+
+Legend: `[ ]` todo, `[~]` in progress, `[x]` done (Gate passed + evidence recorded).
+
+---
+
+## Phase 0 — Foundation
+
+### [ ] TASK-0.1 — Project foundation, tooling, health check
+
+- **Depends:** none · **Spec:** AGENTS.md §5, §14
+- **Files:** Modify `package.json` (name `webhook-inspector`, add `typecheck`: `tsc --noEmit`, `db:seed`: `bun src/db/seed.ts`, `test:e2e`: `playwright test`), `src/env.ts`, `.env.example`, `src/routes/index.tsx` (short pitch page). Create `.github/workflows/ci.yml` (postgres:16 service), `src/routes/healthz.ts`, `src/lib/health/__test__/health.test.ts`, `playwright.config.ts` (add `@playwright/test` dev dep). Delete `src/features/todo/`, `src/routes/_authenicated/todos/index.tsx`, `src/orpc/router/todo.ts`, `src/orpc/router/__test__/todo.test.ts`, `src/db/schema/todo.ts`; clean todo exports; delete `drizzle/*` and regenerate clean baseline migration.
+- **Deliverable:** env validation for `APP_URL`, `WORKER_POLL_MS`, `FORWARD_TIMEOUT_MS`, `RETRY_*`, `ALLOW_PRIVATE_FORWARD`, `MAX_BODY_BYTES`, `STALE_JOB_MS`, `SEED_DEMO_*`; `/healthz` → 200 `{ ok: true }` after `SELECT 1`; CI frozen install/lint/typecheck/test/build; no demo todo.
+- **Steps:** [ ] failing health test → [ ] FAIL → [ ] implement + cleanup + CI → [ ] `bun run lint && bun run typecheck && bun run test && bun run build` PASS → [ ] commit `chore: foundation, healthz and CI`
+- **Gate:** 4 commands exit 0; `/healthz` ok on local Postgres.
+- **Evidence:** <!-- paste real outputs -->
+
+### [ ] TASK-0.2 — Workspace schema and signup provisioning
+
+- **Depends:** 0.1 · **Spec:** AGENTS.md §6
+- **Files:** Create `src/db/schema/workspace.ts`, `src/lib/workspaces.ts`, `src/db/schema/__test__/workspace.test.ts`; modify `src/db/schema/index.ts`, `relations.ts`, `src/lib/auth/index.ts`; generate migration.
+- **Deliverable:** `workspaces(id, ownerUserId unique FK, name, createdAt)` + `getOrCreateWorkspace(userId)` via better-auth signup hook (verify hooks API); all later tables scoped by `workspaceId`.
+- **Steps:** [ ] failing integration test (signup creates workspace, helper idempotent) → [ ] FAIL → [ ] implement + migration → [ ] PASS → [ ] commit `feat(db): workspace isolation`
+- **Gate:** migration clean; signup hook tested against real DB.
+- **Evidence:** <!-- paste real outputs -->
+
+### [ ] TASK-0.3 — App shell and navigation
+
+- **Depends:** 0.2 · **Spec:** AGENTS.md §11
+- **Files:** Modify `src/routes/_authenicated/route.tsx` (nav: Endpoints, user/logout), `src/routes/index.tsx` (landing pitch + sign in). Create `src/features/shell/__test__/nav.test.tsx`.
+- **Deliverable:** responsive shell with active nav link and outlet; no workspace switcher.
+- **Steps:** [ ] failing nav test → [ ] FAIL → [ ] implement → [ ] `bun run lint && bun run test && bun run typecheck` PASS → [ ] commit `feat(ui): app shell and navigation`
+- **Gate:** nav test passes; no team/switcher UI.
+- **Evidence:** <!-- paste real outputs -->
+
+---
+
+## Phase 1 — Ingest, verify, forward, replay
+
+### [ ] TASK-1.1 — Domain schema + endpoint slug/secret helpers
+
+- **Depends:** 0.2 · **Spec:** AGENTS.md §6
+- **Files:** Create `src/db/schema/endpoint.ts`, `delivery.ts`, `forward-attempt.ts`, `job.ts`, `src/lib/endpoints/ids.ts`, `src/lib/endpoints/__test__/ids.test.ts`; modify `src/db/schema/index.ts`, `relations.ts`; generate migration.
+- **Deliverable:** `endpoints` (slug 24 base62 unique, `secret` `whsec_`+32 bytes base64url, `forwardUrl` nullable, `active`), `deliveries` (`body bytea`, `bodyText`, `isBinary`, `headers` jsonb, `signatureStatus`, `signatureHeader`, `bodySize`), `forward_attempts` (attemptNumber unique per delivery, `retryCount`, `trigger`, `status`, responseStatus/Snippet/error/durationMs), `jobs` (attemptId unique, status, runAt, lockedAt, lastError); indexes and enums per §6; helpers `generateSlug`, `generateSecret`, `rotateSecret`, `nextAttemptNumber`.
+- **Steps:** [ ] failing id/schema tests → [ ] FAIL → [ ] implement + migration → [ ] `bun run db:generate && bun run db:migrate && bun run test` PASS → [ ] commit `feat(db): endpoints, deliveries, attempts and jobs`
+- **Gate:** migration applies; indexes/unique constraints verified; no secret leakage in helper logs.
+- **Evidence:** <!-- paste real outputs -->
+
+### [ ] TASK-1.2 — HMAC signature verification helpers
+
+- **Depends:** 1.1 · **Spec:** AGENTS.md §7
+- **Files:** Create `src/lib/webhooks/signature.ts`, `src/lib/webhooks/__test__/signature.test.ts`.
+- **Deliverable:** `signPayload(secret, rawBytes)` → `sha256=<64 lowercase hex>` using HMAC-SHA256 over exact bytes; `verifySignature(secret, rawBytes, header)` → `valid|invalid|missing`; strict `/^sha256=([0-9a-f]{64})$/i`, `crypto.timingSafeEqual`; known test vector asserted.
+- **Steps:** [ ] failing unit tests (known vector, valid, invalid, missing, malformed, binary payload) → [ ] FAIL → [ ] implement → [ ] PASS → [ ] commit `feat(webhooks): HMAC signature verification`
+- **Gate:** all signature states + constant-time comparison tested.
+- **Evidence:** <!-- paste real outputs -->
+
+### [ ] TASK-1.3 — Public ingest route POST /hooks/{slug}
+
+- **Depends:** 1.2 · **Spec:** AGENTS.md §7
+- **Files:** Create `src/routes/hooks/$slug.ts` (TanStack Start server route reading raw body with bounded buffer — verify h3/Nitro API), `src/lib/ingest/handler.ts`, `src/lib/ingest/__test__/handler.test.ts`.
+- **Deliverable:** resolve endpoint by slug (404 `endpoint_not_found`), inactive 410 `endpoint_disabled`, non-POST 405 + `Allow: POST`, body >1MB 413 `payload_too_large`, headers >32KB 431 `headers_too_large`, any content type; lowercased headers joined with `", "`, exact `bytea` body + UTF-8 `bodyText`/`isBinary`, signature verdict stored; if `forwardUrl` non-null insert attempt #1 `initial` + queued job in same transaction; return `202 { id }`; never await outbound fetch in handler.
+- **Steps:** [ ] failing integration tests (all status codes, binary preservation, header normalization, signature verdicts, job creation, global fetch not called during ingest) → [ ] FAIL → [ ] implement → [ ] PASS → [ ] commit `feat(ingest): bounded raw-body webhook capture`
+- **Gate:** every §7 error code asserted; raw bytes preserved for forwarding.
+- **Evidence:** <!-- paste real outputs -->
+
+### [ ] TASK-1.4 — Forwarding helpers, SSRF guard, durable retry worker
+
+- **Depends:** 1.3 · **Spec:** AGENTS.md §8
+- **Files:** Create `src/lib/http/guard.ts`, `src/lib/forward/build-headers.ts`, `src/lib/forward/retry.ts`, `src/lib/forward/execute.ts`, `src/lib/forward/worker.ts`, `src/lib/worker/plugin.ts` (startup hook; export `startForwardWorker`/`runForwardOnce`), `src/lib/http/__test__/guard.test.ts`, `src/lib/forward/__test__/*.test.ts`.
+- **Deliverable:** `assertSafeForwardUrl` (http/https, no credentials, resolve A/AAAA, block loopback/private/link-local/CGNAT/multicast/unspecified incl. IPv4-mapped IPv6; `ALLOW_PRIVATE_FORWARD` dev bypass; re-check per attempt); hop-by-hop header filtering + `X-Webhook-ID/Attempt/Replay` + `User-Agent`, preserve signature/content-type; `retryDelayMs = RETRY_BASE_DELAY_MS * RETRY_MULTIPLIER^retryCount`; `executeAttempt` (`fetch` with `redirect:"manual"`, `AbortSignal.timeout`, snippet ≤512, 2xx success, 3xx/4xx permanent fail no retry, 5xx/network/timeout retry while `retryCount+1 < RETRY_MAX_ATTEMPTS`); worker stale reclaim (`STALE_JOB_MS`), claim ≤5 with `FOR UPDATE SKIP LOCKED`, in-process single tick flag, catches all errors.
+- **Steps:** [ ] failing unit + integration tests (all blocked IP ranges, header rules, backoff math, 200/302/404/500/timeout outcomes, retry chain stops, stale reclaim, replay chain) → [ ] FAIL → [ ] implement → [ ] PASS → [ ] commit `feat(forward): SSRF guard, retry policy and worker`
+- **Gate:** no redirects followed; 4xx never retried; at-least-once documented and X-Webhook-ID added.
+- **Evidence:** <!-- paste real outputs -->
+
+### [ ] TASK-1.5 — Session oRPC procedures and replay
+
+- **Depends:** 1.4 · **Spec:** AGENTS.md §9, §10
+- **Files:** Create `src/orpc/router/endpoint.ts`, `src/orpc/router/delivery.ts`, `src/orpc/router/__test__/endpoint.test.ts`, `delivery.test.ts`; register routers.
+- **Deliverable:** `endpoint.list/get/create/update/rotateSecret/delete`; `delivery.list({endpointId,page,limit,signatureStatus?,forwardStatus?,q?})` with derived latest-attempt status; `delivery.get` (bodyText or bodyBase64 when binary, headers, attempts); `delivery.replay({deliveryId})` requiring active endpoint + `forwardUrl` (else `409 endpoint_unavailable` / `400 forward_url_missing`), creating new attempt chain `trigger replay`, `retryCount 0`, next attemptNumber + queued job; workspace isolation 404; secret returned only in own `endpoint.get/create/update/rotateSecret`.
+- **Steps:** [ ] failing integration tests (CRUD, rotate, derived filter, pagination, replay numbering, cross-workspace 404) → [ ] FAIL → [ ] implement → [ ] PASS → [ ] commit `feat(api): endpoints, deliveries and replay`
+- **Gate:** replay works while prior chain is retrying; numbering monotonic and unique.
+- **Evidence:** <!-- paste real outputs -->
+
+### [ ] TASK-1.6 — Endpoints, deliveries and attempts UI
+
+- **Depends:** 1.5, 0.3 · **Spec:** AGENTS.md §11
+- **Files:** Create `src/routes/_authenicated/endpoints/index.tsx`, `endpoints/$endpointId/index.tsx`, `endpoints/$endpointId/deliveries/$deliveryId.tsx`, `src/features/endpoint/`, `src/features/delivery/` (context/components/modals/`__test__/`).
+- **Deliverable:** endpoints list + create modal + link to detail; detail with copyable ingest URL, masked secret reveal/copy, rotate active toggle, edit/delete, deliveries table with URL filters (`signatureStatus`, `forwardStatus`, `page`) and 2s polling; delivery detail with Body (pretty JSON/raw/binary note + copy), Headers table, Attempts timeline (status/HTTP/duration/error/snippet), Replay button disabled when no forwardUrl; 2s polling while attempts pending/running.
+- **Steps:** [ ] failing component tests (filters, secret reveal, body tabs, attempts timeline, replay disabled/enabled) → [ ] FAIL → [ ] implement → [ ] `bun run lint && bun run test && bun run typecheck` PASS → [ ] commit `feat(ui): endpoints, deliveries and replay controls`
+- **Gate:** context-mocked tests cover loading/empty/error/loaded + interactions; secret masked by default.
+- **Evidence:** <!-- paste real outputs -->
+
+---
+
+## Phase 2 — Demo, e2e, deploy, README
+
+### [ ] TASK-2.1 — Demo receiver route and seed data
+
+- **Depends:** 1.6 · **Spec:** AGENTS.md §9, §12
+- **Files:** Create `src/routes/demo/receiver.ts`, `src/db/seed.ts`, `src/db/__test__/seed.test.ts`.
+- **Deliverable:** public `POST/GET /demo/receiver` returning `200 { ok:true, method, receivedAt, contentType, bodySize, body, headerCount }` (no DB writes, demo only); idempotent seed creating demo user/workspace, Endpoint A forwarding to `${APP_URL}/demo/receiver` and Endpoint B without forwardUrl, 12 deliveries (10 on A with 7 valid / 2 invalid / 1 missing signatures; attempts: success 200, `502 → retry 200` chain, permanent 404, others finished 200; no pending jobs), 2 deliveries on B (no attempts); secrets printed once.
+- **Steps:** [ ] failing idempotency/consistency test (no pending jobs, retry chain invariant, valid signature against seeded secret) → [ ] FAIL → [ ] implement → [ ] `bun run db:seed && bun run db:seed && bun run test` PASS → [ ] commit `feat(seed): demo receiver and deliveries`
+- **Gate:** seed twice creates no duplicates; worker has no queued jobs after seed; all seeded signature verdicts recompute correctly.
+- **Evidence:** <!-- paste real outputs -->
+
+### [ ] TASK-2.2 — Playwright e2e for the 3 critical flows
+
+- **Depends:** 2.1 · **Spec:** AGENTS.md §13
+- **Files:** Create `e2e/inspect.spec.ts`, `e2e/replay.spec.ts`, `e2e/create-endpoint.spec.ts`; extend `playwright.config.ts`.
+- **Deliverable:** (1) login → Demo endpoint → filter valid signatures → open failed 404 delivery → Attempts shows error; (2) replay a delivery on Demo endpoint → new attempt appears and succeeds against `/demo/receiver`; (3) create endpoint → POST via Playwright `request` to `/hooks/{slug}` with valid `X-Webhook-Signature` → delivery appears with Body/Headers/valid badge. Seeded test DB, worker running on test server, reset per run.
+- **Steps:** [ ] write e2e specs → [ ] `bun run build && bun run test:e2e` (FAIL until fixed) → [ ] fix → [ ] PASS → [ ] commit `test(e2e): inspect, replay and ingest flows`
+- **Gate:** all 3 specs pass against production build with real HMAC and worker.
+- **Evidence:** <!-- paste real outputs -->
+
+### [ ] TASK-2.3 — Deployment artifacts, README, LICENSE, final gate
+
+- **Depends:** 2.2 · **Spec:** AGENTS.md §14, §15
+- **Files:** Create `Dockerfile`, `README.md`, `LICENSE` (MIT); complete `.env.example`; set GitHub description/topics when remote exists.
+- **Deliverable:** Dockerfile for `.output/server/index.mjs`; Coolify single-replica + Postgres 16 notes (in-process worker, no horizontal scaling in MVP); README with pitch, live URL, demo login, screenshots (delivery detail with retry chain + replay), architecture diagram, `curl` + HMAC signing example verified against live, local setup, env table, test commands, **measured numbers only**, design decisions (Postgres queue, bytea raw body, at-least-once, no redirects, SSRF), and non-goals.
+- **Steps:** [ ] write docs/Coolify files → [ ] full gate `bun run lint && bun run typecheck && bun run test && bun run build && bun run test:e2e` → [ ] deploy + verify live `curl` signature → [ ] record measured numbers → [ ] commit `docs: README, Dockerfile, license and measured gate results`
+- **Gate:** full gate exit 0; live HMAC `curl` produces valid delivery; README numbers match real runs.
+- **Evidence:** <!-- paste real outputs -->
