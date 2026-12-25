@@ -2,16 +2,27 @@
 import { createRouterClient } from "@orpc/server";
 import { and, eq } from "drizzle-orm";
 import { Buffer } from "node:buffer";
-import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 
 import { db } from "@/db";
 import {
   deliveries,
+  endpoints,
   forwardAttempts,
   jobs,
   type NewDelivery,
   type NewForwardAttempt,
 } from "@/db/schema";
+import { runForwardOnce } from "@/lib/forward/worker";
+import { handleIngest } from "@/lib/ingest/handler";
 import router from "@/orpc/router";
 import { createAuthenticatedTestSession } from "@/test/auth";
 import { resetTestDatabase } from "@/test/database";
@@ -39,8 +50,13 @@ const insertAttempt = async (
   await db.insert(forwardAttempts).values({ id, chainId: id, ...values });
 };
 
-describe("delivery P0 procedures", () => {
+describe("delivery procedures", () => {
   beforeEach(resetTestDatabase);
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
   afterAll(async () => {
     await resetTestDatabase();
     await db.$client.end();
@@ -351,5 +367,334 @@ describe("delivery P0 procedures", () => {
           job.attemptId === secondReplay.attemptId,
       ),
     ).toBe(true);
+  });
+
+  it("filters by signature and latest forward status before counting and pagination", async () => {
+    const session = await createAuthenticatedTestSession();
+    const client = clientFor(session.headers);
+    const endpoint = await client.endpoint.create({
+      name: "Filters",
+      forwardUrl: "https://example.com/hook",
+    });
+    const ids: string[] = [];
+    for (const [index, status] of [
+      "succeeded",
+      "failed",
+      "pending",
+      "running",
+      "not_forwarded",
+      "succeeded",
+    ].entries()) {
+      const id = await insertDelivery({
+        endpointId: endpoint.id,
+        workspaceId: session.workspace.id,
+        body: Buffer.from(`order.created ${index}`),
+        bodyText: `order.created ${index}`,
+        headers: {},
+        bodySize: 15,
+        signatureStatus:
+          index === 1 ? "invalid" : index === 4 ? "missing" : "valid",
+        receivedAt: new Date("2026-12-25T01:00:00Z"),
+      });
+      ids.push(id);
+      if (status === "not_forwarded") {
+        continue;
+      }
+      await insertAttempt({
+        deliveryId: id,
+        endpointId: endpoint.id,
+        workspaceId: session.workspace.id,
+        attemptNumber: 1,
+        trigger: "initial",
+        status: "failed",
+        responseStatus: 502,
+      });
+      await insertAttempt({
+        deliveryId: id,
+        endpointId: endpoint.id,
+        workspaceId: session.workspace.id,
+        attemptNumber: 2,
+        trigger: "retry",
+        retryCount: 1,
+        status: status as NewForwardAttempt["status"],
+        responseStatus: status === "succeeded" ? 200 : null,
+      });
+    }
+
+    for (const forwardStatus of [
+      "failed",
+      "pending",
+      "running",
+      "not_forwarded",
+    ] as const) {
+      const result = await client.delivery.list({
+        endpointId: endpoint.id,
+        forwardStatus,
+      });
+      expect(result.pagination.total).toBe(1);
+      expect(result.data).toHaveLength(1);
+      expect(result.data[0]?.forwardStatus).toBe(forwardStatus);
+    }
+    const filters = {
+      endpointId: endpoint.id,
+      signatureStatus: "valid" as const,
+      forwardStatus: "succeeded" as const,
+      limit: 1,
+    };
+    const page = await client.delivery.list({ ...filters, page: 1 });
+    const next = await client.delivery.list({ ...filters, page: 2 });
+    expect(page.pagination.total).toBe(2);
+    expect([page.data[0]?.id, next.data[0]?.id]).toEqual(
+      [ids[0], ids[5]].sort().reverse(),
+    );
+    expect((await client.delivery.list({ ...filters, page: 3 })).data).toEqual(
+      [],
+    );
+    expect(
+      (
+        await client.delivery.list({
+          ...filters,
+          signatureStatus: "invalid",
+        })
+      ).pagination.total,
+    ).toBe(0);
+
+    await db
+      .update(endpoints)
+      .set({ forwardUrl: null })
+      .where(eq(endpoints.id, endpoint.id));
+    const noTarget = await client.delivery.list({
+      endpointId: endpoint.id,
+      forwardStatus: "not_forwarded",
+    });
+    expect(noTarget.pagination.total).toBe(6);
+    expect(
+      noTarget.data.every((row) => row.forwardStatus === "not_forwarded"),
+    ).toBe(true);
+    expect(
+      (
+        await client.delivery.list({
+          endpointId: endpoint.id,
+          forwardStatus: "succeeded",
+        })
+      ).data,
+    ).toEqual([]);
+  });
+
+  it("searches delivery IDs or text bodies case-insensitively with literal LIKE wildcards", async () => {
+    const session = await createAuthenticatedTestSession();
+    const client = clientFor(session.headers);
+    const endpoint = await client.endpoint.create({ name: "Search" });
+    const ids: string[] = [];
+    for (const body of ["Paid 100%_order", "Paid 100xxorder", "other event"]) {
+      ids.push(
+        await insertDelivery({
+          endpointId: endpoint.id,
+          workspaceId: session.workspace.id,
+          body: Buffer.from(body),
+          bodyText: body,
+          bodySize: body.length,
+          headers: {},
+          signatureStatus: "missing",
+        }),
+      );
+    }
+    const result = await client.delivery.list({
+      endpointId: endpoint.id,
+      q: "PAID 100%_",
+    });
+    expect(result.pagination.total).toBe(1);
+    expect(result.data[0]?.id).toBe(ids[0]);
+    const byId = await client.delivery.list({
+      endpointId: endpoint.id,
+      q: ids[2],
+    });
+    expect(byId.data.map((row) => row.id)).toEqual([ids[2]]);
+  });
+
+  it("returns 404 rather than leaking another workspace's deliveries", async () => {
+    const owner = clientFor((await createAuthenticatedTestSession()).headers);
+    const stranger = clientFor(
+      (await createAuthenticatedTestSession()).headers,
+    );
+    const endpoint = await owner.endpoint.create({ name: "Private delivery" });
+    const response = await handleIngest(
+      new Request("http://localhost/hook", {
+        method: "POST",
+        body: "private",
+      }),
+      endpoint.slug,
+    );
+    const { id } = (await response.json()) as { id: string };
+    for (const deliveryId of [id, crypto.randomUUID()]) {
+      await expect(
+        stranger.delivery.get({ id: deliveryId }),
+      ).rejects.toMatchObject({
+        code: "NOT_FOUND",
+        status: 404,
+      });
+      await expect(
+        stranger.delivery.replay({ deliveryId }),
+      ).rejects.toMatchObject({
+        code: "NOT_FOUND",
+        status: 404,
+      });
+    }
+    await expect(
+      stranger.delivery.list({ endpointId: endpoint.id }),
+    ).rejects.toMatchObject({
+      code: "NOT_FOUND",
+      status: 404,
+    });
+    expect(await db.select().from(forwardAttempts)).toHaveLength(0);
+    expect(await db.select().from(jobs)).toHaveLength(0);
+  });
+
+  it("rejects replay without a target or on an inactive endpoint without creating work", async () => {
+    const client = clientFor((await createAuthenticatedTestSession()).headers);
+    const endpoint = await client.endpoint.create({ name: "No target" });
+    const response = await handleIngest(
+      new Request("http://localhost/hook", {
+        method: "POST",
+        body: "no target",
+      }),
+      endpoint.slug,
+    );
+    const { id: deliveryId } = (await response.json()) as { id: string };
+    await expect(client.delivery.replay({ deliveryId })).rejects.toMatchObject({
+      code: "forward_url_missing",
+      status: 400,
+    });
+    await db
+      .update(endpoints)
+      .set({
+        forwardUrl: "https://example.com/hook",
+        active: false,
+      })
+      .where(eq(endpoints.id, endpoint.id));
+    await expect(client.delivery.replay({ deliveryId })).rejects.toMatchObject({
+      code: "endpoint_unavailable",
+      status: 409,
+    });
+    expect(await db.select().from(forwardAttempts)).toHaveLength(0);
+    expect(await db.select().from(jobs)).toHaveLength(0);
+  });
+
+  it("executes a fresh replay while an earlier chain is waiting to retry", async () => {
+    vi.stubEnv("ALLOW_PRIVATE_FORWARD", "false");
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response("try again", { status: 502 }))
+      .mockResolvedValueOnce(new Response("replayed", { status: 200 }))
+      .mockResolvedValueOnce(new Response("retried", { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const client = clientFor((await createAuthenticatedTestSession()).headers);
+    const endpoint = await client.endpoint.create({
+      name: "Overlapping chains",
+      forwardUrl: "https://1.1.1.1/hook",
+    });
+    const response = await handleIngest(
+      new Request("http://localhost/hook", {
+        method: "POST",
+        body: "original bytes",
+      }),
+      endpoint.slug,
+    );
+    const { id: deliveryId } = (await response.json()) as { id: string };
+    await runForwardOnce();
+
+    const replay = await client.delivery.replay({ deliveryId });
+    expect(replay.attemptNumber).toBe(3);
+    await runForwardOnce();
+    const afterReplay = await client.delivery.get({ id: deliveryId });
+    expect(
+      afterReplay.attempts.map((row) => [row.attemptNumber, row.status]),
+    ).toEqual([
+      [1, "failed"],
+      [2, "pending"],
+      [3, "succeeded"],
+    ]);
+    await db
+      .update(jobs)
+      .set({ runAt: new Date(0) })
+      .where(eq(jobs.status, "queued"));
+    await runForwardOnce();
+    const final = await client.delivery.get({ id: deliveryId });
+    expect(
+      final.attempts.map((row) => [row.attemptNumber, row.status]),
+    ).toEqual([
+      [1, "failed"],
+      [2, "succeeded"],
+      [3, "succeeded"],
+    ]);
+    expect(
+      fetchMock.mock.calls.map(([, init]) =>
+        new Headers(init?.headers).get("x-webhook-replay"),
+      ),
+    ).toEqual(["false", "true", "false"]);
+    expect(JSON.stringify(final)).not.toContain(endpoint.secret);
+    expect(final.attempts.every((row) => !("chainId" in row))).toBe(true);
+  });
+
+  it("serializes concurrent replays into unique monotonic attempt numbers", async () => {
+    const client = clientFor((await createAuthenticatedTestSession()).headers);
+    const endpoint = await client.endpoint.create({
+      name: "Concurrent",
+      forwardUrl: "https://example.com/hook",
+    });
+    const response = await handleIngest(
+      new Request("http://localhost/hook", {
+        method: "POST",
+        body: "concurrent",
+      }),
+      endpoint.slug,
+    );
+    const { id: deliveryId } = (await response.json()) as { id: string };
+    const replays = await Promise.all(
+      Array.from({ length: 6 }, () => client.delivery.replay({ deliveryId })),
+    );
+    expect(
+      replays.map((row) => row.attemptNumber).sort((a, b) => a - b),
+    ).toEqual([2, 3, 4, 5, 6, 7]);
+    expect(await db.select().from(jobs)).toHaveLength(7);
+    const stored = await db
+      .select()
+      .from(forwardAttempts)
+      .where(eq(forwardAttempts.trigger, "replay"));
+    expect(
+      stored.every((row) => row.chainId === row.id && row.retryCount === 0),
+    ).toBe(true);
+  });
+
+  it.each([
+    { signatureStatus: "unknown" },
+    { forwardStatus: "retrying" },
+    { page: 0 },
+    { limit: 101 },
+    { q: "x".repeat(201) },
+  ])("rejects invalid list input: %j", async (input) => {
+    const client = clientFor((await createAuthenticatedTestSession()).headers);
+    const endpoint = await client.endpoint.create({ name: "Validate" });
+    await expect(
+      client.delivery.list({
+        endpointId: endpoint.id,
+        ...input,
+      } as Parameters<typeof client.delivery.list>[0]),
+    ).rejects.toMatchObject({
+      code: "BAD_REQUEST",
+      status: 400,
+    });
+  });
+
+  it("requires a session to list, inspect or replay deliveries", async () => {
+    const client = clientFor(new Headers());
+    const id = crypto.randomUUID();
+    for (const operation of [
+      () => client.delivery.list({ endpointId: id }),
+      () => client.delivery.get({ id }),
+      () => client.delivery.replay({ deliveryId: id }),
+    ]) {
+      await expect(operation()).rejects.toMatchObject({ status: 401 });
+    }
   });
 });

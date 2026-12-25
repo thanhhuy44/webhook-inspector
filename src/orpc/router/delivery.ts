@@ -1,5 +1,5 @@
 import { ORPCError } from "@orpc/server";
-import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, or, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { db } from "@/db";
@@ -9,6 +9,7 @@ import {
   type ForwardAttempt,
   forwardAttempts,
   jobs,
+  signatureStatusEnum,
 } from "@/db/schema";
 import { nextAttemptNumber } from "@/lib/endpoints/ids";
 import { getOrCreateWorkspace } from "@/lib/workspaces";
@@ -21,11 +22,7 @@ const paginationInput = {
 
 type ForwardStatus = "not_forwarded" | ForwardAttempt["status"];
 
-interface LatestAttemptSummary {
-  attemptNumber: number;
-  status: ForwardAttempt["status"];
-  responseStatus: number | null;
-}
+const escapeLike = (value: string): string => value.replace(/[\\%_]/g, "\\$&");
 
 const serializeAttempt = (attempt: ForwardAttempt) => ({
   id: attempt.id,
@@ -48,6 +45,11 @@ export const deliveryRouter = {
       z.object({
         endpointId: z.uuid(),
         ...paginationInput,
+        signatureStatus: z.enum(signatureStatusEnum.enumValues).optional(),
+        forwardStatus: z
+          .enum(["not_forwarded", "pending", "running", "succeeded", "failed"])
+          .optional(),
+        q: z.string().trim().max(200).optional(),
       }),
     )
     .handler(async ({ input, context }) => {
@@ -70,9 +72,34 @@ export const deliveryRouter = {
         throw new ORPCError("NOT_FOUND", { message: "Endpoint not found" });
       }
 
+      const latestStatusSql = sql<ForwardAttempt["status"] | null>`(
+        select ${forwardAttempts.status}
+        from ${forwardAttempts}
+        where ${forwardAttempts.deliveryId} = ${deliveries.id}
+          and ${forwardAttempts.workspaceId} = ${workspace.id}
+        order by ${forwardAttempts.attemptNumber} desc
+        limit 1
+      )`;
+      const forwardStatusSql =
+        endpoint.forwardUrl === null
+          ? sql<ForwardStatus>`'not_forwarded'`
+          : sql<ForwardStatus>`coalesce(${latestStatusSql}::text, 'not_forwarded')`;
+      const pattern = input.q ? `%${escapeLike(input.q)}%` : undefined;
       const scope = and(
         eq(deliveries.endpointId, endpoint.id),
         eq(deliveries.workspaceId, workspace.id),
+        input.signatureStatus
+          ? eq(deliveries.signatureStatus, input.signatureStatus)
+          : undefined,
+        input.forwardStatus
+          ? eq(forwardStatusSql, input.forwardStatus)
+          : undefined,
+        pattern
+          ? or(
+              ilike(sql<string>`${deliveries.id}::text`, pattern),
+              ilike(deliveries.bodyText, pattern),
+            )
+          : undefined,
       );
       const [rows, totalRows] = await Promise.all([
         db
@@ -83,6 +110,29 @@ export const deliveryRouter = {
             bodySize: deliveries.bodySize,
             signatureStatus: deliveries.signatureStatus,
             receivedAt: deliveries.receivedAt,
+            forwardStatus: forwardStatusSql,
+            latestAttemptNumber: sql<number | null>`${db
+              .select({ value: forwardAttempts.attemptNumber })
+              .from(forwardAttempts)
+              .where(
+                and(
+                  eq(forwardAttempts.deliveryId, deliveries.id),
+                  eq(forwardAttempts.workspaceId, workspace.id),
+                ),
+              )
+              .orderBy(desc(forwardAttempts.attemptNumber))
+              .limit(1)}`,
+            latestResponseStatus: sql<number | null>`${db
+              .select({ value: forwardAttempts.responseStatus })
+              .from(forwardAttempts)
+              .where(
+                and(
+                  eq(forwardAttempts.deliveryId, deliveries.id),
+                  eq(forwardAttempts.workspaceId, workspace.id),
+                ),
+              )
+              .orderBy(desc(forwardAttempts.attemptNumber))
+              .limit(1)}`,
           })
           .from(deliveries)
           .where(scope)
@@ -95,58 +145,11 @@ export const deliveryRouter = {
           .where(scope),
       ]);
 
-      const latestByDelivery = new Map<string, LatestAttemptSummary>();
-      if (rows.length > 0) {
-        const attempts = await db
-          .select({
-            deliveryId: forwardAttempts.deliveryId,
-            attemptNumber: forwardAttempts.attemptNumber,
-            status: forwardAttempts.status,
-            responseStatus: forwardAttempts.responseStatus,
-          })
-          .from(forwardAttempts)
-          .where(
-            and(
-              eq(forwardAttempts.workspaceId, workspace.id),
-              inArray(
-                forwardAttempts.deliveryId,
-                rows.map((row) => row.id),
-              ),
-            ),
-          )
-          .orderBy(asc(forwardAttempts.attemptNumber));
-
-        for (const attempt of attempts) {
-          const previous = latestByDelivery.get(attempt.deliveryId);
-          if (!previous || attempt.attemptNumber > previous.attemptNumber) {
-            latestByDelivery.set(attempt.deliveryId, {
-              attemptNumber: attempt.attemptNumber,
-              status: attempt.status,
-              responseStatus: attempt.responseStatus,
-            });
-          }
-        }
-      }
-
       return {
-        data: rows.map((row) => {
-          const latest = latestByDelivery.get(row.id);
-          const forwardStatus: ForwardStatus =
-            endpoint.forwardUrl === null
-              ? "not_forwarded"
-              : (latest?.status ?? "not_forwarded");
-          return {
-            id: row.id,
-            method: row.method,
-            contentType: row.contentType,
-            bodySize: row.bodySize,
-            signatureStatus: row.signatureStatus,
-            receivedAt: row.receivedAt.toISOString(),
-            forwardStatus,
-            latestAttemptNumber: latest?.attemptNumber ?? null,
-            latestResponseStatus: latest?.responseStatus ?? null,
-          };
-        }),
+        data: rows.map((row) => ({
+          ...row,
+          receivedAt: row.receivedAt.toISOString(),
+        })),
         pagination: {
           page: input.page,
           limit: input.limit,

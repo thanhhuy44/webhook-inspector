@@ -3,8 +3,17 @@ import { and, desc, eq, ilike, or, sql } from "drizzle-orm";
 import { z } from "zod";
 
 import { db } from "@/db";
-import { deliveries, endpoints, forwardAttempts } from "@/db/schema";
-import { generateSecret, generateSlug } from "@/lib/endpoints/ids";
+import {
+  deliveries,
+  type Endpoint,
+  endpoints,
+  forwardAttempts,
+} from "@/db/schema";
+import {
+  generateSecret,
+  generateSlug,
+  rotateSecret,
+} from "@/lib/endpoints/ids";
 import { getOrCreateWorkspace } from "@/lib/workspaces";
 import { protectedProcedure } from "@/orpc/procedure";
 
@@ -31,19 +40,60 @@ const forwardUrlSchema = z
     { message: "Forward URL must be a valid http or https URL" },
   );
 
-const deliveryCountSql = sql<number>`(
-  select count(*)::int
-  from ${deliveries}
-  where ${deliveries.endpointId} = ${endpoints.id}
-)`;
+const deliveryCountSql = sql<number>`${db
+  .select({ count: sql<number>`count(*)::int` })
+  .from(deliveries)
+  .where(eq(deliveries.endpointId, endpoints.id))}`;
 
-const attemptCountSql = sql<number>`(
-  select count(*)::int
-  from ${forwardAttempts}
-  where ${forwardAttempts.endpointId} = ${endpoints.id}
-)`;
+const attemptCountSql = sql<number>`${db
+  .select({ count: sql<number>`count(*)::int` })
+  .from(forwardAttempts)
+  .where(eq(forwardAttempts.endpointId, endpoints.id))}`;
 
 const escapeLike = (value: string): string => value.replace(/[\\%_]/g, "\\$&");
+
+type EndpointDetailRow = Omit<Endpoint, "workspaceId"> & {
+  deliveryCount: number;
+  attemptCount: number;
+};
+
+type EndpointDetail = Omit<EndpointDetailRow, "createdAt" | "updatedAt"> & {
+  ingestPath: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+const getEndpointDetail = async (
+  id: string,
+  workspaceId: string,
+): Promise<EndpointDetail> => {
+  const [endpoint] = await db
+    .select({
+      id: endpoints.id,
+      name: endpoints.name,
+      slug: endpoints.slug,
+      secret: endpoints.secret,
+      forwardUrl: endpoints.forwardUrl,
+      active: endpoints.active,
+      createdAt: endpoints.createdAt,
+      updatedAt: endpoints.updatedAt,
+      deliveryCount: deliveryCountSql,
+      attemptCount: attemptCountSql,
+    })
+    .from(endpoints)
+    .where(and(eq(endpoints.id, id), eq(endpoints.workspaceId, workspaceId)))
+    .limit(1);
+
+  if (!endpoint) {
+    throw new ORPCError("NOT_FOUND", { message: "Endpoint not found" });
+  }
+  return {
+    ...endpoint,
+    ingestPath: `/hooks/${endpoint.slug}`,
+    createdAt: endpoint.createdAt.toISOString(),
+    updatedAt: endpoint.updatedAt.toISOString(),
+  };
+};
 
 export const endpointRouter = {
   list: protectedProcedure
@@ -108,38 +158,7 @@ export const endpointRouter = {
     .input(z.object({ id: z.uuid() }))
     .handler(async ({ input, context }) => {
       const workspace = await getOrCreateWorkspace(context.user.id);
-      const [endpoint] = await db
-        .select({
-          id: endpoints.id,
-          name: endpoints.name,
-          slug: endpoints.slug,
-          secret: endpoints.secret,
-          forwardUrl: endpoints.forwardUrl,
-          active: endpoints.active,
-          createdAt: endpoints.createdAt,
-          updatedAt: endpoints.updatedAt,
-          deliveryCount: deliveryCountSql,
-          attemptCount: attemptCountSql,
-        })
-        .from(endpoints)
-        .where(
-          and(
-            eq(endpoints.id, input.id),
-            eq(endpoints.workspaceId, workspace.id),
-          ),
-        )
-        .limit(1);
-
-      if (!endpoint) {
-        throw new ORPCError("NOT_FOUND", { message: "Endpoint not found" });
-      }
-
-      return {
-        ...endpoint,
-        ingestPath: `/hooks/${endpoint.slug}`,
-        createdAt: endpoint.createdAt.toISOString(),
-        updatedAt: endpoint.updatedAt.toISOString(),
-      };
+      return getEndpointDetail(input.id, workspace.id);
     }),
 
   create: protectedProcedure
@@ -179,5 +198,84 @@ export const endpointRouter = {
         deliveryCount: 0,
         attemptCount: 0,
       };
+    }),
+
+  update: protectedProcedure
+    .input(
+      z.object({
+        id: z.uuid(),
+        name: endpointNameSchema.optional(),
+        forwardUrl: forwardUrlSchema.nullable().optional(),
+        active: z.boolean().optional(),
+      }),
+    )
+    .handler(async ({ input, context }) => {
+      const workspace = await getOrCreateWorkspace(context.user.id);
+      if (
+        input.name === undefined &&
+        input.forwardUrl === undefined &&
+        input.active === undefined
+      ) {
+        return getEndpointDetail(input.id, workspace.id);
+      }
+      const [updated] = await db
+        .update(endpoints)
+        .set({
+          name: input.name,
+          forwardUrl: input.forwardUrl,
+          active: input.active,
+        })
+        .where(
+          and(
+            eq(endpoints.id, input.id),
+            eq(endpoints.workspaceId, workspace.id),
+          ),
+        )
+        .returning({ id: endpoints.id });
+
+      if (!updated) {
+        throw new ORPCError("NOT_FOUND", { message: "Endpoint not found" });
+      }
+      return getEndpointDetail(updated.id, workspace.id);
+    }),
+
+  rotateSecret: protectedProcedure
+    .input(z.object({ id: z.uuid() }))
+    .handler(async ({ input, context }) => {
+      const workspace = await getOrCreateWorkspace(context.user.id);
+      const endpoint = await getEndpointDetail(input.id, workspace.id);
+      const [updated] = await db
+        .update(endpoints)
+        .set({ secret: rotateSecret(endpoint.secret) })
+        .where(
+          and(
+            eq(endpoints.id, input.id),
+            eq(endpoints.workspaceId, workspace.id),
+          ),
+        )
+        .returning({ id: endpoints.id });
+      if (!updated) {
+        throw new ORPCError("NOT_FOUND", { message: "Endpoint not found" });
+      }
+      return getEndpointDetail(updated.id, workspace.id);
+    }),
+
+  delete: protectedProcedure
+    .input(z.object({ id: z.uuid() }))
+    .handler(async ({ input, context }) => {
+      const workspace = await getOrCreateWorkspace(context.user.id);
+      const [deleted] = await db
+        .delete(endpoints)
+        .where(
+          and(
+            eq(endpoints.id, input.id),
+            eq(endpoints.workspaceId, workspace.id),
+          ),
+        )
+        .returning({ id: endpoints.id });
+      if (!deleted) {
+        throw new ORPCError("NOT_FOUND", { message: "Endpoint not found" });
+      }
+      return { success: true };
     }),
 };

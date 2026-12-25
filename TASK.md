@@ -57,7 +57,7 @@ Bổ sung `1.3` full error matrix + unbounded-body protection + binary preservat
 | Phase | Theme                                                | Tasks   | Status |
 | ----- | ---------------------------------------------------- | ------- | ------ |
 | 0     | Foundation, workspace, shell                         | 0.1–0.3 | 3/3    |
-| 1     | Schema, ingest, signature, forwarder/worker, API, UI | 1.1–1.6 | 2/6    |
+| 1     | Schema, ingest, signature, forwarder/worker, API, UI | 1.1–1.6 | 3/6    |
 | 2     | Demo receiver, seed, e2e, deploy, README             | 2.1–2.3 | 1/3    |
 
 Legend: `[ ]` todo, `[~]` in progress, `[x]` done (Gate passed + evidence recorded).
@@ -182,12 +182,12 @@ Legend: `[ ]` todo, `[~]` in progress, `[x]` done (Gate passed + evidence record
   - `TASK-1.4` Gate docs (at-least-once semantics) will be completed in README during deployment task; no horizontal scaling assumptions.
 - **Evidence:**
 
-### [ ] TASK-1.5 — Session oRPC procedures and replay
+### [x] TASK-1.5 — Session oRPC procedures and replay
 
 - **Depends:** 1.4 · **Spec:** AGENTS.md §9, §10
 - **Files:** Create `src/orpc/router/endpoint.ts`, `src/orpc/router/delivery.ts`, `src/orpc/router/__test__/endpoint.test.ts`, `delivery.test.ts`; register routers.
 - **Deliverable:** `endpoint.list/get/create/update/rotateSecret/delete`; `delivery.list({endpointId,page,limit,signatureStatus?,forwardStatus?,q?})` with derived latest-attempt status; `delivery.get` (bodyText or bodyBase64 when binary, headers, attempts); `delivery.replay({deliveryId})` requiring active endpoint + `forwardUrl` (else `409 endpoint_unavailable` / `400 forward_url_missing`), creating new attempt chain `trigger replay`, `retryCount 0`, next attemptNumber + queued job; workspace isolation 404; secret returned only in own `endpoint.get/create/update/rotateSecret`.
-- **Steps:** [ ] failing integration tests (CRUD, rotate, derived filter, pagination, replay numbering, cross-workspace 404) → [ ] FAIL → [ ] implement → [ ] PASS → [ ] commit `feat(api): endpoints, deliveries and replay`
+- **Steps:** [x] failing integration tests (CRUD, rotate, derived filter, pagination, replay numbering, cross-workspace 404) → [x] FAIL → [x] implement → [x] PASS → [x] commit `feat(api): endpoint management and delivery filters`
 - **Gate:** replay works while prior chain is retrying; numbering monotonic and unique.
 - **Evidence (P0 progress only; task remains open for deferred update/rotate/delete/filter/isolation tests):**
   - RED: both router suites failed because `router.endpoint` was undefined.
@@ -195,7 +195,13 @@ Legend: `[ ]` todo, `[~]` in progress, `[x]` done (Gate passed + evidence record
   - Covers endpoint create/list/get happy paths, validation of name/forward URL, secret-free list rows, paginated delivery listing ordered by `receivedAt desc, id desc` with latest-attempt derived forward status and HTTP status, delivery detail text/binary bodies and ordered attempts, endpoint summary without secret, and replay creating fresh `replay` attempts numbered 2 then 3 with queued jobs.
   - `bun run lint && bun run typecheck && bun run test` exited 0: `17 passed` files, `103 passed` tests.
   - P0-only API: `endpoint.update/rotateSecret/delete`, delivery `signatureStatus/forwardStatus/q` filters, cross-workspace isolation error tests, and "replay while previous chain retrying" coverage remain deferred to P1/P2. Workspace scoping is implemented in queries from the start; secret is omitted from list/delivery responses.
-- **Evidence:**
+- **Evidence (full API completion, 2026-12-25):**
+  - RED: expanded real-Postgres router suites reported `14 failed | 19 passed`; missing endpoint mutations and ignored delivery filters/validation caused the expected failures. Existing replay eligibility, concurrency, and isolation checks passed without changing replay behavior.
+  - User selected delivery `q` matching case-insensitive substrings of delivery IDs or UTF-8 body text; `%`, `_`, and backslash are literal search characters. Signature, latest-attempt forward status, and text filters run in SQL before both counting and pagination. Null target or no attempts yields `not_forwarded`.
+  - Added workspace-scoped update/active toggle, rotation, and cascade delete. Rotation tests prove old signatures become invalid only for new ingests, existing verdicts stay unchanged, and secrets are not logged or included in list/delivery responses. All management operations return 404 for foreign/missing resources; unauthenticated access returns 401.
+  - Added regression tests after observing that Drizzle 0.45.4 strips table qualification in top-level SQL projections (`pg-core/dialect.js:140–165`): correlated endpoint counts and latest-attempt metadata now use nested query builders. Both count and empty-update regressions ran RED → GREEN.
+  - GREEN: focused router suites `2 passed` files / `35 passed` tests, including six simultaneous replay requests with unique numbers `2..7`, actual API replay succeeding while an older chain waits/retries, and independent `X-Webhook-Replay` metadata.
+  - Gate: `bun run lint && bun run typecheck && bun run test` exited 0 with `38 passed` files / `280 passed` tests. Context7 documentation was current but not version-matched to 0.45.4; all used builder APIs already exist in the repo and were validated against installed Drizzle and real Postgres.
 
 ### [ ] TASK-1.6 — Endpoints, deliveries and attempts UI
 
