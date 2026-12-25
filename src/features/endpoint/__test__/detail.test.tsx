@@ -38,5 +38,9 @@ describe("EndpointDetailPage", () => {
     expect(
       screen.getByRole("heading", { name: "Deliveries", level: 2 }),
     ).toBeInTheDocument();
+    expect(
+      screen.getByRole("switch", { name: "Endpoint active" }),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText("Signature status")).toBeInTheDocument();
   });
 });

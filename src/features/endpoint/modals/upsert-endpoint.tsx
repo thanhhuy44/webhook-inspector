@@ -24,7 +24,11 @@ import {
   FormMessage,
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
-import { useEndpointContext } from "@/features/endpoint/context";
+import {
+  type EndpointDetail,
+  useEndpointContext,
+  useEndpointDetailContext,
+} from "@/features/endpoint/context";
 
 const isHttpUrl = (value: string): boolean => {
   try {
@@ -53,15 +57,21 @@ const upsertEndpointSchema = z.object({
 
 type UpsertEndpointFormValues = z.infer<typeof upsertEndpointSchema>;
 
-export const UpsertEndpointModal = (): ReactNode => {
-  const {
-    action,
-    setAction,
-    selectedEndpoint,
-    setSelectedEndpoint,
-    createMutation,
-  } = useEndpointContext();
-
+const EndpointFormModal = ({
+  isOpen,
+  isEditing,
+  endpoint,
+  isPending,
+  close,
+  submit,
+}: {
+  isOpen: boolean;
+  isEditing: boolean;
+  endpoint: EndpointDetail | null;
+  isPending: boolean;
+  close: () => void;
+  submit: (values: UpsertEndpointFormValues) => void;
+}): ReactNode => {
   const form = useForm<UpsertEndpointFormValues>({
     resolver: zodResolver(upsertEndpointSchema),
     defaultValues: {
@@ -70,32 +80,27 @@ export const UpsertEndpointModal = (): ReactNode => {
     },
   });
 
-  useEffect(() => {
-    if (action === "create") {
-      form.reset({ name: "", forwardUrl: "" });
-    }
-  }, [action, selectedEndpoint, form]);
-
-  const isPending = createMutation.isPending;
-  const isOpen = action === "create";
-
   const handleClose = (): void => {
     if (isPending) {
       return;
     }
-    setAction(null);
-    setSelectedEndpoint(null);
+    close();
     form.reset({ name: "", forwardUrl: "" });
   };
 
   const onSubmit = (values: UpsertEndpointFormValues): void => {
-    const name = values.name.trim();
-    const forwardUrl = values.forwardUrl.trim();
-    createMutation.mutate({
-      name,
-      ...(forwardUrl.length > 0 ? { forwardUrl } : {}),
-    });
+    submit(values);
   };
+
+  // The form library owns the draft; initialize it when its dialog opens.
+  useEffect(() => {
+    if (isOpen) {
+      form.reset({
+        name: isEditing ? (endpoint?.name ?? "") : "",
+        forwardUrl: isEditing ? (endpoint?.forwardUrl ?? "") : "",
+      });
+    }
+  }, [isOpen, isEditing, endpoint, form]);
 
   return (
     <Dialog
@@ -108,9 +113,13 @@ export const UpsertEndpointModal = (): ReactNode => {
     >
       <DialogContent showCloseButton={false} className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>New endpoint</DialogTitle>
+          <DialogTitle>
+            {isEditing ? "Edit endpoint" : "New endpoint"}
+          </DialogTitle>
           <DialogDescription>
-            Create an ingest URL and signing secret for a webhook source.
+            {isEditing
+              ? "Change the name or forward target. The ingest URL stays the same."
+              : "Create an ingest URL and signing secret for a webhook source."}
           </DialogDescription>
         </DialogHeader>
         <Form {...form}>
@@ -174,12 +183,72 @@ export const UpsertEndpointModal = (): ReactNode => {
                 className="min-h-11 sm:min-h-9"
                 disabled={isPending}
               >
-                {isPending ? "Creating endpoint..." : "Create endpoint"}
+                {isPending
+                  ? isEditing
+                    ? "Saving changes..."
+                    : "Creating endpoint..."
+                  : isEditing
+                    ? "Save changes"
+                    : "Create endpoint"}
               </Button>
             </DialogFooter>
           </form>
         </Form>
       </DialogContent>
     </Dialog>
+  );
+};
+
+export const UpsertEndpointModal = (): ReactNode => {
+  const { action, setAction, setSelectedEndpoint, createMutation } =
+    useEndpointContext();
+  return (
+    <EndpointFormModal
+      isOpen={action === "create"}
+      isEditing={false}
+      endpoint={null}
+      isPending={createMutation.isPending}
+      close={(): void => {
+        setAction(null);
+        setSelectedEndpoint(null);
+      }}
+      submit={(values: UpsertEndpointFormValues): void => {
+        createMutation.mutate({
+          name: values.name,
+          ...(values.forwardUrl ? { forwardUrl: values.forwardUrl } : {}),
+        });
+      }}
+    />
+  );
+};
+
+export const EditEndpointModal = (): ReactNode => {
+  const {
+    action,
+    selectedEndpoint,
+    setAction,
+    setSelectedEndpoint,
+    updateMutation,
+  } = useEndpointDetailContext();
+  return (
+    <EndpointFormModal
+      isOpen={action === "update" && selectedEndpoint !== null}
+      isEditing
+      endpoint={selectedEndpoint}
+      isPending={updateMutation.isPending}
+      close={(): void => {
+        setAction(null);
+        setSelectedEndpoint(null);
+      }}
+      submit={(values: UpsertEndpointFormValues): void => {
+        if (selectedEndpoint) {
+          updateMutation.mutate({
+            id: selectedEndpoint.id,
+            name: values.name,
+            forwardUrl: values.forwardUrl || null,
+          });
+        }
+      }}
+    />
   );
 };

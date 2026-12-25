@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 
+import { CopyButton } from "@/components/copy-button";
 import { ForwardStatusBadge, SignatureBadge } from "@/components/status-badges";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -22,7 +23,8 @@ import { formatBytes, formatTimestamp } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 export const EndpointDeliveriesTable = (): ReactNode => {
-  const { endpointId, deliveriesQuery, setPage } = useEndpointDetailContext();
+  const { endpointId, endpointQuery, deliveriesQuery, setPage, searchParams } =
+    useEndpointDetailContext();
   const { data: response, isLoading, isError, refetch } = deliveriesQuery;
   const items = response?.data ?? [];
   const pagination = response?.pagination ?? {
@@ -41,6 +43,17 @@ export const EndpointDeliveriesTable = (): ReactNode => {
     pagination.page * pagination.limit,
     pagination.total,
   );
+  const filtered = Boolean(
+    searchParams.q ||
+    searchParams.signatureStatus ||
+    searchParams.forwardStatus,
+  );
+  const ingestPath = endpointQuery.data?.ingestPath;
+  const ingestUrl =
+    typeof window === "undefined"
+      ? ingestPath
+      : `${window.location.origin}${ingestPath ?? ""}`;
+  const curl = `curl -X POST '${ingestUrl ?? ""}' -H 'Content-Type: application/json' -d '{"hello":"world"}'`;
 
   return (
     <section className="space-y-4" aria-labelledby="deliveries-heading">
@@ -83,97 +96,117 @@ export const EndpointDeliveriesTable = (): ReactNode => {
       ) : (
         <>
           <div className="bg-card overflow-hidden rounded-xl border">
-            <Table aria-label="Deliveries">
-              <TableHeader>
-                <TableRow>
-                  <TableHead className="min-w-44">Received</TableHead>
-                  <TableHead>Signature</TableHead>
-                  <TableHead>Forwarding</TableHead>
-                  <TableHead className="text-right">Size</TableHead>
-                  <TableHead className="text-right">Actions</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {showInitialLoading ? (
-                  <TableRow>
-                    <TableCell colSpan={5} className="p-4">
-                      <span
-                        role="status"
-                        aria-label="Loading deliveries"
-                        className="sr-only"
-                      >
-                        Loading deliveries
+            {!showInitialLoading && items.length === 0 ? (
+              <div className="mx-auto max-w-xl space-y-3 p-6 text-center">
+                <p className="font-medium">
+                  {filtered
+                    ? "No deliveries match these filters."
+                    : "No deliveries yet."}
+                </p>
+                <p className="text-muted-foreground text-sm leading-6">
+                  {filtered
+                    ? "Try different filters or clear your search."
+                    : "Send a POST request to the ingest URL above to capture your first webhook."}
+                </p>
+                {!filtered && ingestPath ? (
+                  <>
+                    <pre className="bg-muted rounded-lg p-3 text-left font-mono text-xs break-all whitespace-pre-wrap">
+                      {curl}
+                    </pre>
+                    <div className="flex items-center justify-center gap-2">
+                      <CopyButton
+                        value={curl}
+                        label="curl example"
+                        variant="outline"
+                      />
+                      <span className="text-muted-foreground text-xs">
+                        Unsigned requests show a Missing signature.
                       </span>
-                      <div className="space-y-3" aria-hidden="true">
-                        {[0, 1, 2].map((row: number) => (
-                          <div
-                            key={row}
-                            className="grid grid-cols-1 gap-3 sm:grid-cols-4"
-                          >
-                            <Skeleton className="h-6 w-40" />
-                            <Skeleton className="h-6 w-24" />
-                            <Skeleton className="h-6 w-32" />
-                            <Skeleton className="h-6 w-16" />
-                          </div>
-                        ))}
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                ) : items.length === 0 ? (
+                    </div>
+                  </>
+                ) : null}
+              </div>
+            ) : (
+              <Table aria-label="Deliveries">
+                <TableHeader>
                   <TableRow>
-                    <TableCell colSpan={5} className="p-8 text-center">
-                      <div className="mx-auto max-w-sm space-y-2">
-                        <p className="font-medium">No deliveries yet.</p>
-                        <p className="text-muted-foreground text-sm leading-6">
-                          Send a POST request to the ingest URL above to capture
-                          your first webhook.
-                        </p>
-                      </div>
-                    </TableCell>
+                    <TableHead className="min-w-44">Received</TableHead>
+                    <TableHead>Signature</TableHead>
+                    <TableHead>Forwarding</TableHead>
+                    <TableHead className="text-right">Size</TableHead>
+                    <TableHead className="text-right">Actions</TableHead>
                   </TableRow>
-                ) : (
-                  items.map((item: DeliveryListItem) => (
-                    <TableRow key={item.id}>
-                      <TableCell className="text-sm">
-                        {formatTimestamp(item.receivedAt)}
-                      </TableCell>
-                      <TableCell>
-                        <SignatureBadge status={item.signatureStatus} />
-                      </TableCell>
-                      <TableCell>
-                        <div className="flex flex-wrap items-center gap-2">
-                          <ForwardStatusBadge status={item.forwardStatus} />
-                          {item.latestResponseStatus !== null ? (
-                            <span className="text-muted-foreground text-xs tabular-nums">
-                              HTTP {item.latestResponseStatus}
-                            </span>
-                          ) : null}
+                </TableHeader>
+                <TableBody>
+                  {showInitialLoading ? (
+                    <TableRow>
+                      <TableCell colSpan={5} className="p-4">
+                        <span
+                          role="status"
+                          aria-label="Loading deliveries"
+                          className="sr-only"
+                        >
+                          Loading deliveries
+                        </span>
+                        <div className="space-y-3" aria-hidden="true">
+                          {[0, 1, 2].map((row: number) => (
+                            <div
+                              key={row}
+                              className="grid grid-cols-1 gap-3 sm:grid-cols-4"
+                            >
+                              <Skeleton className="h-6 w-40" />
+                              <Skeleton className="h-6 w-24" />
+                              <Skeleton className="h-6 w-32" />
+                              <Skeleton className="h-6 w-16" />
+                            </div>
+                          ))}
                         </div>
                       </TableCell>
-                      <TableCell className="text-right text-sm tabular-nums">
-                        {formatBytes(item.bodySize)}
-                      </TableCell>
-                      <TableCell className="text-right">
-                        <Link
-                          to="/endpoints/$endpointId/deliveries/$deliveryId"
-                          params={{ endpointId, deliveryId: item.id }}
-                          aria-label={`Open delivery ${item.id.slice(0, 8)}`}
-                          className={cn(
-                            buttonVariants({
-                              variant: "outline",
-                              size: "sm",
-                            }),
-                            "min-h-9",
-                          )}
-                        >
-                          Inspect
-                        </Link>
-                      </TableCell>
                     </TableRow>
-                  ))
-                )}
-              </TableBody>
-            </Table>
+                  ) : (
+                    items.map((item: DeliveryListItem) => (
+                      <TableRow key={item.id}>
+                        <TableCell className="text-sm">
+                          {formatTimestamp(item.receivedAt)}
+                        </TableCell>
+                        <TableCell>
+                          <SignatureBadge status={item.signatureStatus} />
+                        </TableCell>
+                        <TableCell>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <ForwardStatusBadge status={item.forwardStatus} />
+                            {item.latestResponseStatus !== null ? (
+                              <span className="text-muted-foreground text-xs tabular-nums">
+                                HTTP {item.latestResponseStatus}
+                              </span>
+                            ) : null}
+                          </div>
+                        </TableCell>
+                        <TableCell className="text-right text-sm tabular-nums">
+                          {formatBytes(item.bodySize)}
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <Link
+                            to="/endpoints/$endpointId/deliveries/$deliveryId"
+                            params={{ endpointId, deliveryId: item.id }}
+                            aria-label={`Open delivery ${item.id.slice(0, 8)}`}
+                            className={cn(
+                              buttonVariants({
+                                variant: "outline",
+                                size: "sm",
+                              }),
+                              "min-h-9",
+                            )}
+                          >
+                            Inspect
+                          </Link>
+                        </TableCell>
+                      </TableRow>
+                    ))
+                  )}
+                </TableBody>
+              </Table>
+            )}
           </div>
 
           {!showInitialLoading ? (

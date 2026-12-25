@@ -34,6 +34,9 @@ describe("EndpointsPage", () => {
       screen.getByRole("heading", { name: "Endpoints", level: 1 }),
     ).toBeInTheDocument();
     expect(screen.getByText("No endpoints yet.")).toBeInTheDocument();
+    expect(
+      screen.getByRole("searchbox", { name: "Search endpoints" }),
+    ).toBeInTheDocument();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 });

@@ -65,6 +65,8 @@ export const endpointContextFixture = (
     isPending: false,
   } as never,
   setPage: () => undefined,
+  searchParams: { page: 1, limit: 20 },
+  setFilters: () => undefined,
   ...overrides,
 });
 
@@ -72,6 +74,18 @@ export const endpointDetailContextFixture = (
   overrides: Partial<EndpointDetailContextType> = {},
 ): EndpointDetailContextType => ({
   endpointId: endpointDetailFixture().id,
+  action: null,
+  setAction: () => undefined,
+  selectedEndpoint: null,
+  setSelectedEndpoint: () => undefined,
+  rotationOpen: false,
+  setRotationOpen: () => undefined,
+  updateMutation: { mutate: () => undefined, isPending: false } as never,
+  deleteMutation: { mutate: () => undefined, isPending: false } as never,
+  rotateMutation: { mutate: () => undefined, isPending: false } as never,
+  searchParams: { page: 1, limit: 20 },
+  setFilters: () => undefined,
+  resetFilters: () => undefined,
   endpointQuery: {
     data: endpointDetailFixture(),
     isLoading: false,

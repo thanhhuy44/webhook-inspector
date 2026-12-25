@@ -9,6 +9,15 @@ import { orpc } from "@/orpc/client";
 const endpointDetailSearchSchema = z.object({
   page: z.number().int().positive().default(1).catch(1),
   limit: z.number().int().min(1).max(100).default(20).catch(20),
+  signatureStatus: z
+    .enum(["valid", "invalid", "missing"])
+    .optional()
+    .catch(undefined),
+  forwardStatus: z
+    .enum(["not_forwarded", "pending", "running", "succeeded", "failed"])
+    .optional()
+    .catch(undefined),
+  q: z.string().trim().max(200).optional().catch(undefined),
 });
 
 const EndpointDetailRoute = (): ReactNode => {
@@ -21,7 +30,13 @@ const EndpointDetailRoute = (): ReactNode => {
 
 export const Route = createFileRoute("/_authenicated/endpoints/$endpointId/")({
   validateSearch: endpointDetailSearchSchema,
-  loaderDeps: ({ search }) => search,
+  loaderDeps: ({ search }) => ({
+    page: search.page,
+    limit: search.limit,
+    signatureStatus: search.signatureStatus,
+    forwardStatus: search.forwardStatus,
+    q: search.q,
+  }),
   loader: async ({ deps, params, context }): Promise<void> => {
     await Promise.all([
       context.queryClient.ensureQueryData(
@@ -31,8 +46,7 @@ export const Route = createFileRoute("/_authenicated/endpoints/$endpointId/")({
         orpc.delivery.list.queryOptions({
           input: {
             endpointId: params.endpointId,
-            page: deps.page,
-            limit: deps.limit,
+            ...deps,
           },
         }),
       ),

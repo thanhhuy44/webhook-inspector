@@ -104,6 +104,32 @@ describe("EndpointDeliveriesTable component", () => {
 
     render(<EndpointDeliveriesTable />);
     expect(screen.getByText("No deliveries yet.")).toBeInTheDocument();
+    expect(screen.getByText(/curl -X POST/)).toHaveTextContent(
+      "-H 'Content-Type: application/json'",
+    );
+    expect(
+      screen.getByRole("button", { name: "Copy curl example" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/whsec_/)).not.toBeInTheDocument();
+  });
+
+  it("distinguishes an empty filtered result from an endpoint with no captures", () => {
+    vi.spyOn(ContextModule, "useEndpointDetailContext").mockReturnValue(
+      context({
+        searchParams: { page: 1, limit: 20, signatureStatus: "valid" },
+        deliveriesQuery: {
+          data: deliveryListResponseFixture({
+            data: [],
+            pagination: { page: 1, limit: 20, total: 0 },
+          }),
+        } as never,
+      }),
+    );
+    render(<EndpointDeliveriesTable />);
+    expect(
+      screen.getByText("No deliveries match these filters."),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/curl -X POST/)).not.toBeInTheDocument();
   });
 
   it("renders delivery rows with signature and forward badges and inspect links", async () => {

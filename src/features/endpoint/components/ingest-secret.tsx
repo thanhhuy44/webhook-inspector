@@ -107,7 +107,7 @@ export const IngestSecretPanel = (): ReactNode => {
           Endpoints
         </Link>
         <div className="flex flex-wrap items-center gap-3">
-          <h1 className="text-2xl font-semibold tracking-tight">
+          <h1 className="min-w-0 text-2xl font-semibold tracking-tight [overflow-wrap:anywhere]">
             {endpoint.name}
           </h1>
           {endpoint.active ? (
@@ -118,7 +118,7 @@ export const IngestSecretPanel = (): ReactNode => {
             <Badge variant="secondary">Disabled</Badge>
           )}
         </div>
-        <p className="text-muted-foreground text-sm">
+        <p className="text-muted-foreground text-sm [overflow-wrap:anywhere]">
           {endpoint.forwardUrl
             ? `Forwards to ${endpoint.forwardUrl}`
             : "Not forwarding to a downstream URL."}
@@ -152,7 +152,7 @@ export const IngestSecretPanel = (): ReactNode => {
           </div>
           <div className="space-y-2">
             <h2 className="text-sm font-medium">Signing secret</h2>
-            <SecretField key={endpoint.id} secret={endpoint.secret} />
+            <SecretField key={endpoint.secret} secret={endpoint.secret} />
           </div>
         </CardContent>
       </Card>

@@ -171,4 +171,25 @@ describe("IngestSecretPanel component", () => {
       screen.getByText("Not forwarding to a downstream URL."),
     ).toBeInTheDocument();
   });
+
+  it("masks a newly rotated secret even when the old secret was revealed", async () => {
+    const user = userEvent.setup();
+    const endpoint = endpointDetailFixture();
+    const contextValue = endpointDetailContextFixture();
+    vi.spyOn(ContextModule, "useEndpointDetailContext").mockReturnValue(
+      contextValue,
+    );
+    const { rerender } = render(<IngestSecretPanel />);
+    await user.click(screen.getByRole("button", { name: "Reveal secret" }));
+    const secret = `whsec_${"z".repeat(43)}`;
+    vi.mocked(ContextModule.useEndpointDetailContext).mockReturnValue({
+      ...contextValue,
+      endpointQuery: { data: { ...endpoint, secret } } as never,
+    });
+    rerender(<IngestSecretPanel />);
+    expect(screen.queryByText(secret)).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Reveal secret" }),
+    ).toHaveAttribute("aria-pressed", "false");
+  });
 });

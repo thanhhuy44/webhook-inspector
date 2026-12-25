@@ -3,8 +3,15 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import * as ContextModule from "@/features/endpoint/context";
-import { UpsertEndpointModal } from "@/features/endpoint/modals/upsert-endpoint";
-import { endpointContextFixture } from "@/test/ui-fixtures";
+import {
+  EditEndpointModal,
+  UpsertEndpointModal,
+} from "@/features/endpoint/modals/upsert-endpoint";
+import {
+  endpointContextFixture,
+  endpointDetailContextFixture,
+  endpointDetailFixture,
+} from "@/test/ui-fixtures";
 
 describe("UpsertEndpointModal component", () => {
   const setAction = vi.fn();
@@ -122,5 +129,34 @@ describe("UpsertEndpointModal component", () => {
     expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled();
     await user.click(screen.getByRole("button", { name: "Cancel" }));
     expect(setAction).not.toHaveBeenCalled();
+  });
+
+  it("uses the same form for editing and clears an empty forward URL with null", async () => {
+    const user = userEvent.setup();
+    const update = vi.fn();
+    const endpoint = endpointDetailFixture();
+    vi.spyOn(ContextModule, "useEndpointDetailContext").mockReturnValue(
+      endpointDetailContextFixture({
+        action: "update",
+        selectedEndpoint: endpoint,
+        updateMutation: { mutate: update, isPending: false } as never,
+      }),
+    );
+    render(<EditEndpointModal />);
+    expect(
+      screen.getByRole("heading", { name: "Edit endpoint" }),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText("Name")).toHaveValue(endpoint.name);
+    await user.clear(screen.getByLabelText("Name"));
+    await user.type(screen.getByLabelText("Name"), "Renamed");
+    await user.clear(screen.getByLabelText("Forward URL (optional)"));
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() =>
+      expect(update).toHaveBeenCalledWith({
+        id: endpoint.id,
+        name: "Renamed",
+        forwardUrl: null,
+      }),
+    );
   });
 });

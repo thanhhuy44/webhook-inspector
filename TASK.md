@@ -57,7 +57,7 @@ Bổ sung `1.3` full error matrix + unbounded-body protection + binary preservat
 | Phase | Theme                                                | Tasks   | Status |
 | ----- | ---------------------------------------------------- | ------- | ------ |
 | 0     | Foundation, workspace, shell                         | 0.1–0.3 | 3/3    |
-| 1     | Schema, ingest, signature, forwarder/worker, API, UI | 1.1–1.6 | 3/6    |
+| 1     | Schema, ingest, signature, forwarder/worker, API, UI | 1.1–1.6 | 4/6    |
 | 2     | Demo receiver, seed, e2e, deploy, README             | 2.1–2.3 | 1/3    |
 
 Legend: `[ ]` todo, `[~]` in progress, `[x]` done (Gate passed + evidence recorded).
@@ -203,12 +203,12 @@ Legend: `[ ]` todo, `[~]` in progress, `[x]` done (Gate passed + evidence record
   - GREEN: focused router suites `2 passed` files / `35 passed` tests, including six simultaneous replay requests with unique numbers `2..7`, actual API replay succeeding while an older chain waits/retries, and independent `X-Webhook-Replay` metadata.
   - Gate: `bun run lint && bun run typecheck && bun run test` exited 0 with `38 passed` files / `280 passed` tests. Context7 documentation was current but not version-matched to 0.45.4; all used builder APIs already exist in the repo and were validated against installed Drizzle and real Postgres.
 
-### [ ] TASK-1.6 — Endpoints, deliveries and attempts UI
+### [x] TASK-1.6 — Endpoints, deliveries and attempts UI
 
 - **Depends:** 1.5, 0.3 · **Spec:** AGENTS.md §11
 - **Files:** Create `src/routes/_authenicated/endpoints/index.tsx`, `endpoints/$endpointId/index.tsx`, `endpoints/$endpointId/deliveries/$deliveryId.tsx`, `src/features/endpoint/`, `src/features/delivery/` (context/components/modals/`__test__/`).
 - **Deliverable:** endpoints list + create modal + link to detail; detail with copyable ingest URL, masked secret reveal/copy, rotate active toggle, edit/delete, deliveries table with URL filters (`signatureStatus`, `forwardStatus`, `page`) and 2s polling; delivery detail with Body (pretty JSON/raw/binary note + copy), Headers table, Attempts timeline (status/HTTP/duration/error/snippet), Replay button disabled when no forwardUrl; 2s polling while attempts pending/running.
-- **Steps:** [ ] failing component tests (filters, secret reveal, body tabs, attempts timeline, replay disabled/enabled) → [ ] FAIL → [ ] implement → [ ] `bun run lint && bun run test && bun run typecheck` PASS → [ ] commit `feat(ui): endpoints, deliveries and replay controls`
+- **Steps:** [x] failing component tests (filters, secret reveal, body tabs, attempts timeline, replay disabled/enabled) → [x] FAIL → [x] implement → [x] `bun run lint && bun run test && bun run typecheck` PASS → [x] commit `feat(ui): endpoint controls and delivery filters`
 - **Gate:** context-mocked tests cover loading/empty/error/loaded + interactions; secret masked by default.
 - **Evidence (P0 progress only; task remains open for deferred filters, rotates, edit/delete and full polling tests):**
   - Implemented endpoint list/create and endpoint detail with ingest URL copy, masked secret reveal/copy, embedded paginated deliveries table, and delivery detail with summary cards, Body/Headers/Attempts tabs, replay action and disabled explanation. Added polling intervals (2s for deliveries; 2s while attempts are pending/running).
@@ -218,7 +218,15 @@ Legend: `[ ]` todo, `[~]` in progress, `[x]` done (Gate passed + evidence record
   - Production Chromium smoke passed: register → create endpoint → reveal secret → signed POST returned 202 → Valid delivery visible via polling → detail Body/Headers/Attempts/Replay disabled hint verified. No horizontal overflow at 1440px or 375px; screenshots captured under ignored `.superpowers/sdd/TASK/` scratch.
   - Temporary smoke users/endpoints/deliveries cleaned from local DB. `src/db/index.ts` now keeps isomorphic UI-test imports inert without exposing server env to the browser.
   - Still deferred to P1/P2: endpoint edit/active toggle/rotate/delete UI + API, delivery list filters (`signatureStatus`/`forwardStatus`/`q`) UI+API, curl empty-state hint, full polling/e2e assertions. No task checkbox ticked.
-- **Evidence:**
+- **Evidence (full UI completion, 2026-12-25):**
+  - RED: expanded endpoint UI suite reported 3 missing component modules and 5 expected failures for edit/rotate masking/filter/empty-state/page assembly behavior. Context-mocked tests were written before the controls, confirmation dialogs, filter toolbar, and shared create/edit form.
+  - Added endpoint active switch, edit/delete actions, cascade-delete and secret-rotation confirmations, and post-rotation remasking. Queries/mutations/dialog state remain in the feature context. Create/edit use one form implementation with context adapters; no new dependency or unrelated design asset.
+  - Endpoint search and delivery ID/body search debounce 500ms; signature/forward/page-size filters and pagination stay in the URL and participate in loader/query keys. Tests assert timer cancellation on reset, browser-history values, page reset/filter preservation, mutation invalidation, and polling only while detail attempts are pending/running.
+  - Empty state has a copyable unsigned curl without secrets. Browser regression ran RED for long name/URL overflow (1440px viewport, document 1499px); after wrapping long tokens and moving the empty hint outside the table scroller, Chromium passed at 1440px and 375px with document width equal to viewport and the complete empty hint visible.
+  - Production Chromium smoke passed create → edit → disable/enable → reveal → cancel rotation → confirm rotation/remask → URL filters/search/reset → cascade delete. Temporary endpoints were cleaned; server stopped. Screenshots and repeatable smoke script remain in ignored `.superpowers/sdd/TASK/`.
+  - Focused UI checks: `18 passed` files / `64 passed` tests. Final `bun run lint && bun run typecheck && bun run test && bun run build` exited 0: `43 passed` files / `302 passed` tests; production build succeeded.
+  - 21st MCP check reviewed all 8 changed view files: 0 errors, 2 autofocus warnings. Retained intentional focus on the first input and Cancel inside user-opened modal dialogs. Searches for table filters/confirmation references did not require replacing existing primitives. TanStack's installed search-params skill and live Playwright docs were consulted.
+  - Extra `bun run check` is not green: only the pre-existing `opencode.jsonc` formatting is reported. No unrelated configuration rewrite was made. Three full critical-flow Playwright specs remain TASK-2.2.
 
 ---
 
