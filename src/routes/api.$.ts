@@ -5,15 +5,12 @@ import { onError } from "@orpc/server";
 import { ZodToJsonSchemaConverter } from "@orpc/zod/zod4";
 import { createFileRoute } from "@tanstack/react-router";
 
+import { logOpenApiError } from "@/lib/logging/safe-error";
 import router from "@/orpc/router";
 import "@/polyfill";
 
 const handler = new OpenAPIHandler(router, {
-  interceptors: [
-    onError((error) => {
-      console.error(error);
-    }),
-  ],
+  interceptors: [onError(logOpenApiError)],
   plugins: [
     new SmartCoercionPlugin({
       schemaConverters: [new ZodToJsonSchemaConverter()],

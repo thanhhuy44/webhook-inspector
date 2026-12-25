@@ -47,6 +47,47 @@ const normalizeHeaders = (headers: Headers): Record<string, string> => {
   return { ...result };
 };
 
+const rawNodeHeaderBytes = (request: Request): number | null => {
+  const runtime = (request as Request & { runtime?: unknown }).runtime;
+  if (typeof runtime !== "object" || runtime === null || !("node" in runtime)) {
+    return null;
+  }
+  const node = runtime.node;
+  if (typeof node !== "object" || node === null || !("req" in node)) {
+    return null;
+  }
+  const req = node.req;
+  if (typeof req !== "object" || req === null || !("rawHeaders" in req)) {
+    return null;
+  }
+  const raw = req.rawHeaders;
+  if (!Array.isArray(raw) || raw.length % 2 !== 0) {
+    return null;
+  }
+  let total = 0;
+  for (let index = 0; index < raw.length; index += 2) {
+    const name: unknown = raw[index];
+    const value: unknown = raw[index + 1];
+    if (typeof name !== "string" || typeof value !== "string") {
+      return null;
+    }
+    total += name.length + value.length + 4;
+  }
+  return total;
+};
+
+const headerBytesOf = (request: Request): number => {
+  const nativeBytes = rawNodeHeaderBytes(request);
+  if (nativeBytes !== null) {
+    return nativeBytes;
+  }
+  let total = 0;
+  request.headers.forEach((value: string, name: string): void => {
+    total += name.length + value.length + 4;
+  });
+  return total;
+};
+
 export const handleIngest = async (
   request: Request,
   slug: string,
@@ -94,11 +135,7 @@ export const handleIngest = async (
     );
   }
 
-  let headerBytes = 0;
-  request.headers.forEach((value: string, name: string): void => {
-    headerBytes += name.length + value.length + 4;
-  });
-  if (headerBytes > 32768) {
+  if (headerBytesOf(request) > 32768) {
     return errorResponse(
       431,
       "headers_too_large",

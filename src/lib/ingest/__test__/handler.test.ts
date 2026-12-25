@@ -320,6 +320,29 @@ describe("webhook ingest", () => {
     expect(outboundFetch).not.toHaveBeenCalled();
   });
 
+  it("counts duplicate raw header lines toward the 32KB cap", async () => {
+    const { endpoint } = await createEndpointFixture();
+    const rawHeaders: string[] = [];
+    for (let index = 0; index < 6000; index += 1) {
+      rawHeaders.push("X-Dupe", "b");
+    }
+    const request = postRequest(
+      endpoint.slug,
+      Buffer.from("duplicate headers"),
+    );
+    Object.defineProperty(request, "runtime", {
+      value: { name: "node", node: { req: { rawHeaders } } },
+    });
+
+    const response = await handleIngest(request, endpoint.slug);
+
+    expect(response.status).toBe(431);
+    expect(await response.json()).toMatchObject({
+      error: { code: "headers_too_large" },
+    });
+    expect(await db.select().from(deliveries)).toHaveLength(0);
+  });
+
   it("accepts exactly 32KB of header name/value/CRLF accounting", async () => {
     const { endpoint } = await createEndpointFixture();
     // "x-large" (7) + ": " and CRLF (4) + value (32757) = 32768.
