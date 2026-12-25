@@ -16,6 +16,14 @@ export default [
     },
   },
   {
-    ignores: ["eslint.config.js", "prettier.config.js"],
+    ignores: [
+      "eslint.config.js",
+      "prettier.config.js",
+      ".taste-skill/**",
+      ".superpowers/**",
+      "playwright-report/**",
+      "test-results/**",
+      "coverage/**",
+    ],
   },
 ];

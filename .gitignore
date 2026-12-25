@@ -11,4 +11,8 @@ docs/superpowers
 .output
 .vinxi
 __unconfig*
+.taste-skill/
+playwright-report/
+test-results/
+coverage/
 

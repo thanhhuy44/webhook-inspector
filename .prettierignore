@@ -6,3 +6,11 @@ bun.lock
 dist
 node_modules
 src/components/ui
+src/routeTree.gen.ts
+drizzle/meta
+.taste-skill
+.superpowers
+.output
+playwright-report
+test-results
+coverage

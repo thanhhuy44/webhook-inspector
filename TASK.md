@@ -13,6 +13,7 @@
 **Global Constraints:** `bun`/`bunx` only · no Redis, no queue library, no new runtime deps beyond template + `@playwright/test` dev · body ≤1 MB, headers ≤32 KB, forward ≤5s, default 5 attempts with 5000 ms × 4^retryCount, worker poll 1000 ms, stale job 60,000 ms · UUID PKs via `crypto.randomUUID()` · arrow functions only, explicit types, no `any` · context-mocked feature tests · no fabricated metrics · no `.env*` commits · `/healthz` returns `{ ok: true }`.
 
 **Review Focus (highest-risk inputs, each pinned to a task):**
+
 - HMAC over re-encoded body instead of exact raw bytes → TASK-1.2/1.3: known vector + binary payload stored as `bytea` and verified byte-for-byte.
 - Inline outbound fetch or unbounded body buffering in ingest → TASK-1.3: global `fetch` not called during ingest; >1 MB returns `413 payload_too_large`.
 - SSRF via stored `forwardUrl` changed after endpoint creation → TASK-1.4: re-validate DNS/IP per attempt, block private/link-local/CGNAT/IPv4-mapped IPv6; `ALLOW_PRIVATE_FORWARD` dev-only.
@@ -31,7 +32,7 @@
 4. `1.1` schema endpoints/deliveries/forward_attempts/jobs + slug & secret helpers
 5. `1.2` HMAC `signPayload` / `verifySignature`
 6. `1.3` `POST /hooks/{slug}` happy path: store exact `bytea` body + headers + signature verdict, insert attempt #1 + queued job, return `202` (405/410/413/431/error matrix → P2)
-7. `1.4` **chỉ bounded forward 2xx happy path + worker claim `FOR UPDATE SKIP LOCKED` + hop-by-hop/X-Webhook-* headers** (SSRF guard, backoff, retry chain, stale reclaim → P2)
+7. `1.4` _*chỉ bounded forward 2xx happy path + worker claim `FOR UPDATE SKIP LOCKED` + hop-by-hop/X-Webhook-* headers_* (SSRF guard, backoff, retry chain, stale reclaim → P2)
 8. `1.5` **chỉ `endpoint.create/list/get`, `delivery.list/get`, `delivery.replay` happy path** (rotate/derived filter/pagination/isolation error tests → P2)
 9. `1.6` UI: endpoints list + create, endpoint detail (ingest URL + secret masked/reveal + copy), deliveries list, delivery detail Body/Headers/Attempts + Replay button
 10. `2.1` `/demo/receiver` + seed rút gọn: demo user, Endpoint A trỏ tới `${APP_URL}/demo/receiver`, 4 deliveries (3 valid/1 invalid, gồm 1 attempt succeeded + 1 retry chain `502 → 200` seeded), Endpoint B không forward
@@ -53,11 +54,11 @@ Bổ sung `1.3` full error matrix + unbounded-body protection + binary preservat
 
 ## Summary
 
-| Phase | Theme | Tasks | Status |
-| --- | --- | --- | --- |
-| 0 | Foundation, workspace, shell | 0.1–0.3 | 0/3 |
-| 1 | Schema, ingest, signature, forwarder/worker, API, UI | 1.1–1.6 | 0/6 |
-| 2 | Demo receiver, seed, e2e, deploy, README | 2.1–2.3 | 0/3 |
+| Phase | Theme                                                | Tasks   | Status |
+| ----- | ---------------------------------------------------- | ------- | ------ |
+| 0     | Foundation, workspace, shell                         | 0.1–0.3 | 1/3    |
+| 1     | Schema, ingest, signature, forwarder/worker, API, UI | 1.1–1.6 | 0/6    |
+| 2     | Demo receiver, seed, e2e, deploy, README             | 2.1–2.3 | 0/3    |
 
 Legend: `[ ]` todo, `[~]` in progress, `[x]` done (Gate passed + evidence recorded).
 
@@ -65,14 +66,21 @@ Legend: `[ ]` todo, `[~]` in progress, `[x]` done (Gate passed + evidence record
 
 ## Phase 0 — Foundation
 
-### [ ] TASK-0.1 — Project foundation, tooling, health check
+### [x] TASK-0.1 — Project foundation, tooling, health check
 
 - **Depends:** none · **Spec:** AGENTS.md §5, §14
 - **Files:** Modify `package.json` (name `webhook-inspector`, add `typecheck`: `tsc --noEmit`, `db:seed`: `bun src/db/seed.ts`, `test:e2e`: `playwright test`), `src/env.ts`, `.env.example`, `src/routes/index.tsx` (short pitch page). Create `.github/workflows/ci.yml` (postgres:16 service), `src/routes/healthz.ts`, `src/lib/health/__test__/health.test.ts`, `playwright.config.ts` (add `@playwright/test` dev dep). Delete `src/features/todo/`, `src/routes/_authenicated/todos/index.tsx`, `src/orpc/router/todo.ts`, `src/orpc/router/__test__/todo.test.ts`, `src/db/schema/todo.ts`; clean todo exports; delete `drizzle/*` and regenerate clean baseline migration.
 - **Deliverable:** env validation for `APP_URL`, `WORKER_POLL_MS`, `FORWARD_TIMEOUT_MS`, `RETRY_*`, `ALLOW_PRIVATE_FORWARD`, `MAX_BODY_BYTES`, `STALE_JOB_MS`, `SEED_DEMO_*`; `/healthz` → 200 `{ ok: true }` after `SELECT 1`; CI frozen install/lint/typecheck/test/build; no demo todo.
-- **Steps:** [ ] failing health test → [ ] FAIL → [ ] implement + cleanup + CI → [ ] `bun run lint && bun run typecheck && bun run test && bun run build` PASS → [ ] commit `chore: foundation, healthz and CI`
+- **Steps:** [x] failing health test → [x] FAIL → [x] implement + cleanup + CI → [x] `bun run lint && bun run typecheck && bun run test && bun run build` PASS → [ ] commit `chore: foundation, healthz and CI`
 - **Gate:** 4 commands exit 0; `/healthz` ok on local Postgres.
-- **Evidence:** <!-- paste real outputs -->
+- **Evidence:**
+  - RED: `bun run test src/lib/health/__test__/health.test.ts` exited 1: health module did not exist. After implementation, both health tests passed. Environment and context-mocked landing tests also ran RED → GREEN.
+  - `bun install --frozen-lockfile` exited 0. `bun run db:generate` produced the four-table auth baseline; `bun run db:migrate` reported `migrations applied successfully!` against the dedicated local PostgreSQL 16 database.
+  - Gate (2026-12-25): `bun run lint && bun run typecheck && bun run test && bun run build` exited 0; Vitest reported `7 passed` test files and `27 passed` tests. Vite/Nitro production build completed.
+  - Production server on port 3001 with explicit environment: `curl --fail-with-body --include --max-time 10 http://localhost:3001/healthz` returned `HTTP/1.1 200`, `cache-control: no-store`, and `{"ok":true}`.
+  - Chromium checks at 1440px and 375px found no horizontal overflow; Sign in navigated to `/login`. 21st UI check reviewed four files with zero findings.
+  - Additional formatting check remains non-green for pre-existing formatting in `AGENTS.md`, `opencode.jsonc`, and `TASK.md`; generated files are excluded rather than hand-edited.
+  - Cleanup note: removed the empty authenticated layout after its last Todo child was removed (otherwise route generation conflicts with `/`). TASK-0.3 must restore the guard with Endpoints navigation. `.env.example` was updated locally but is intentionally not committed, following the explicit no-`.env*`-commits constraint.
 
 ### [ ] TASK-0.2 — Workspace schema and signup provisioning
 
