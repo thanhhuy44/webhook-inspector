@@ -278,12 +278,13 @@ the replay flow can reach the built-in `/demo/receiver`. E2E tests use Chromium.
 Measured on 2026-12-25 on local Linux with Bun 1.4.5, Node 26.13.1, and PostgreSQL
 16 (`postgres:16-alpine`):
 
-- `bun run test`: **44 test files, 320 tests passed**.
+- `bun run test`: **45 test files, 323 tests passed**.
 - `bun run test:e2e`: **3 Playwright tests passed** against the production build
-  (create endpoint/ingest, inspect 404, replay success) in about 20 seconds.
+  (create endpoint/ingest, inspect 404, replay success) in 19.4 seconds.
 - `bun run lint`, `bun run typecheck`, and `bun run build`: exit 0.
-- Docker image `webhook-inspector:verify`: built successfully, migrations ran,
-  container `/healthz` returned `{"ok":true}` and `/` returned HTTP 200.
+- Docker image `webhook-inspector:verify`: built successfully (1.08 GB after
+  adding `curl`), migrations ran, container `/healthz` returned `{"ok":true}`
+  and `/` returned HTTP 200.
 - Live verification: `GET https://webhook-inspector.filixer.uk/healthz` returned
   HTTP 200 `{"ok":true}`. The signed curl example (both the OpenSSL/xxd form and
   the Node HMAC form) returned `202` and stored `valid` deliveries. The demo
