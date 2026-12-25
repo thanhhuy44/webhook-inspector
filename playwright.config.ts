@@ -1,15 +1,17 @@
 import { defineConfig, devices } from "@playwright/test";
 
-const baseURL = "http://127.0.0.1:3100";
+import { createE2eEnv, e2eBaseUrl } from "./e2e/config";
 
 export default defineConfig({
   testDir: "./e2e",
+  globalSetup: "./e2e/global-setup.ts",
   fullyParallel: false,
   forbidOnly: Boolean(process.env.CI),
   retries: process.env.CI ? 1 : 0,
   workers: 1,
   use: {
-    baseURL,
+    baseURL: e2eBaseUrl,
+    screenshot: "only-on-failure",
     trace: "retain-on-failure",
   },
   projects: [
@@ -20,16 +22,10 @@ export default defineConfig({
   ],
   webServer: {
     command: "bun run start",
-    url: `${baseURL}/healthz`,
+    url: `${e2eBaseUrl}/healthz`,
     reuseExistingServer: false,
+    gracefulShutdown: { signal: "SIGTERM", timeout: 5000 },
     timeout: 120000,
-    env: {
-      PORT: "3100",
-      BETTER_AUTH_URL: baseURL,
-      APP_URL: baseURL,
-      DATABASE_URL:
-        process.env.TEST_DATABASE_URL ??
-        "postgresql://postgres:postgres@127.0.0.1:55434/webhook_inspector_test",
-    },
+    env: createE2eEnv(),
   },
 });

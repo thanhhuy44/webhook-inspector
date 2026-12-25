@@ -58,7 +58,7 @@ Bổ sung `1.3` full error matrix + unbounded-body protection + binary preservat
 | ----- | ---------------------------------------------------- | ------- | ------ |
 | 0     | Foundation, workspace, shell                         | 0.1–0.3 | 3/3    |
 | 1     | Schema, ingest, signature, forwarder/worker, API, UI | 1.1–1.6 | 5/6    |
-| 2     | Demo receiver, seed, e2e, deploy, README             | 2.1–2.3 | 1/3    |
+| 2     | Demo receiver, seed, e2e, deploy, README             | 2.1–2.3 | 2/3    |
 
 Legend: `[ ]` todo, `[~]` in progress, `[x]` done (Gate passed + evidence recorded).
 
@@ -255,14 +255,18 @@ Legend: `[ ]` todo, `[~]` in progress, `[x]` done (Gate passed + evidence record
   - Full suite after implementation: `bun run test` exited 0 with `36 passed` files and `164 passed` tests; lint/typecheck passed; production build succeeded. Live production route check returned 200 JSON for GET and POST `/demo/receiver` with parsed body and metadata.
   - `src/lib/http/bounded-body.ts` extracted shared streamed body cap for ingest and demo receiver. CLI entry guard prevents seeding on module import.
 
-### [ ] TASK-2.2 — Playwright e2e for the 3 critical flows
+### [x] TASK-2.2 — Playwright e2e for the 3 critical flows
 
 - **Depends:** 2.1 · **Spec:** AGENTS.md §13
 - **Files:** Create `e2e/inspect.spec.ts`, `e2e/replay.spec.ts`, `e2e/create-endpoint.spec.ts`; extend `playwright.config.ts`.
 - **Deliverable:** (1) login → Demo endpoint → filter valid signatures → open failed 404 delivery → Attempts shows error; (2) replay a delivery on Demo endpoint → new attempt appears and succeeds against `/demo/receiver`; (3) create endpoint → POST via Playwright `request` to `/hooks/{slug}` with valid `X-Webhook-Signature` → delivery appears with Body/Headers/valid badge. Seeded test DB, worker running on test server, reset per run.
-- **Steps:** [ ] write e2e specs → [ ] `bun run build && bun run test:e2e` (FAIL until fixed) → [ ] fix → [ ] PASS → [ ] commit `test(e2e): inspect, replay and ingest flows`
+- **Steps:** [x] write e2e specs → [x] `bun run build && bun run test:e2e` (FAIL until fixed) → [x] fix → [x] PASS → [x] commit `test(e2e): inspect, replay and ingest flows`
 - **Gate:** all 3 specs pass against production build with real HMAC and worker.
-- **Evidence:** <!-- paste real outputs -->
+- **Evidence:**
+  - RED: initial run failed because webServer had no valid auth env and the test DB was not seeded/reset. First configured run passed replay but exposed two e2e selector assumptions: create navigation retains `page=1&limit=20`, and the old endpoint table can briefly remain during route transition. Specs now allow query strings and scope badges to the delivery summary while waiting for the new heading.
+  - Added `e2e/config.ts`, `e2e/global-setup.ts`, and updated `playwright.config.ts`: only `_test` DB URLs are accepted; `db:migrate`, truncate user cascade, and `db:seed` run against the test DB before each run; demo credentials/auth secret are test-only; `ALLOW_PRIVATE_FORWARD=true` lets the worker reach only the bound local demo receiver; server uses the new Node 64KB transport header cap.
+  - Specs cover: (1) demo login → Demo endpoint → signature=valid gives 7 rows → open permanent 404 → Attempts shows `http_404`; (2) open succeeded delivery → Replay increases attempt count → newest Replay attempt reaches Succeeded/HTTP 200 against `/demo/receiver`; (3) create endpoint in UI → real request fixture checks 405/Allow, unknown 404, 33KB→431, 20KB accepted, 1MB+→413 → signed HMAC request stored `202` → appears and opens → Body JSON, Headers with marker/signature, valid badge, secret absent, no-forward replay hint/disabled, no horizontal overflow at 1440/375.
+  - Gate: `bunx prettier --write e2e playwright.config.ts && bun run lint && bun run typecheck && bun run build && bun run test:e2e` exited 0. Playwright reported `3 passed (19.6s)` across create-endpoint, inspect, and replay; server logged the worker startup and graceful shutdown. Replay and create flows completed end-to-end against the production build.
 
 ### [ ] TASK-2.3 — Deployment artifacts, README, LICENSE, final gate
 
