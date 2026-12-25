@@ -299,9 +299,12 @@ export const deliveryRouter = {
           latest?.maxAttemptNumber ?? null,
         );
 
+        const attemptId = crypto.randomUUID();
         const [attempt] = await tx
           .insert(forwardAttempts)
           .values({
+            id: attemptId,
+            chainId: attemptId,
             deliveryId: delivery.id,
             workspaceId: workspace.id,
             endpointId: endpoint.id,

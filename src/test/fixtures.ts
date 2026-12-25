@@ -38,7 +38,7 @@ export const createQueuedDeliveryFixture = async (options?: {
     .set({
       forwardUrl:
         options?.forwardUrl === undefined
-          ? "https://receiver.example.com/webhooks"
+          ? "https://1.1.1.1/webhooks"
           : options.forwardUrl,
       active: options?.active ?? true,
     })
@@ -78,9 +78,12 @@ export const createQueuedDeliveryFixture = async (options?: {
   if (!delivery) {
     throw new Error("Delivery fixture was not created");
   }
+  const attemptId = crypto.randomUUID();
   const [attempt] = await db
     .insert(forwardAttempts)
     .values({
+      id: attemptId,
+      chainId: attemptId,
       deliveryId: delivery.id,
       workspaceId: endpoint.workspaceId,
       endpointId: endpoint.id,

@@ -39,9 +39,12 @@ const createDeliveryFixture = async (): Promise<DeliveryFixture> => {
       signatureStatus: "missing",
     })
     .returning();
+  const attemptId = crypto.randomUUID();
   const [attempt] = await db
     .insert(forwardAttempts)
     .values({
+      id: attemptId,
+      chainId: attemptId,
       workspaceId: fixture.workspace.id,
       endpointId: fixture.endpoint.id,
       deliveryId: delivery.id,
@@ -108,6 +111,8 @@ describe("webhook domain schema", () => {
 
     await expect(
       db.insert(forwardAttempts).values({
+        id: crypto.randomUUID(),
+        chainId: crypto.randomUUID(),
         workspaceId: fixture.workspace.id,
         endpointId: fixture.endpoint.id,
         deliveryId: fixture.delivery.id,

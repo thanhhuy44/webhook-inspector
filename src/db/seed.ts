@@ -301,7 +301,10 @@ export const seedDatabase = async (
               initialStartedAt,
               firstDuration,
             );
+            const rootAttemptId = crypto.randomUUID();
             attempts.push({
+              id: rootAttemptId,
+              chainId: rootAttemptId,
               deliveryId: delivery.id,
               workspaceId: workspace.id,
               endpointId,
@@ -321,6 +324,8 @@ export const seedDatabase = async (
             const retryStartedAt = addMilliseconds(firstFinishedAt, 5000);
             const retryDuration = spec.durationMs ?? 28;
             attempts.push({
+              id: crypto.randomUUID(),
+              chainId: rootAttemptId,
               deliveryId: delivery.id,
               workspaceId: workspace.id,
               endpointId,
@@ -341,7 +346,10 @@ export const seedDatabase = async (
 
           if (spec.outcome === "not_found") {
             const notFoundDuration = spec.durationMs ?? 18;
+            const attemptId = crypto.randomUUID();
             attempts.push({
+              id: attemptId,
+              chainId: attemptId,
               deliveryId: delivery.id,
               workspaceId: workspace.id,
               endpointId,
@@ -361,7 +369,10 @@ export const seedDatabase = async (
           }
 
           const successDuration = spec.durationMs ?? 42;
+          const attemptId = crypto.randomUUID();
           attempts.push({
+            id: attemptId,
+            chainId: attemptId,
             deliveryId: delivery.id,
             workspaceId: workspace.id,
             endpointId,

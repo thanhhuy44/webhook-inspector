@@ -1,17 +1,33 @@
 import { eq, sql } from "drizzle-orm";
 
 import { db } from "@/db";
-import { deliveries, endpoints, forwardAttempts, jobs } from "@/db/schema";
+import {
+  deliveries,
+  endpoints,
+  type ForwardAttempt,
+  forwardAttempts,
+  jobs,
+} from "@/db/schema";
 import { env } from "@/env";
+import { nextAttemptNumber } from "@/lib/endpoints/ids";
 import { buildForwardHeaders } from "@/lib/forward/build-headers";
 import {
   type ForwardSendResult,
   sendForwardRequest,
 } from "@/lib/forward/execute";
+import { calculateRetryDelayMs, shouldRetry } from "@/lib/forward/retry";
+import { assertSafeForwardUrl, ForwardUrlError } from "@/lib/http/guard";
 
 interface ClaimedJobRow extends Record<string, unknown> {
   id: string;
   attempt_id: string;
+}
+
+interface FailureDetails {
+  error: string;
+  responseStatus: number | null;
+  responseSnippet: string | null;
+  durationMs: number | null;
 }
 
 let tickRunning = false;
@@ -27,39 +43,10 @@ const markJobDone = async (
     .where(eq(jobs.id, jobId));
 };
 
-const failUnavailableAttempt = async (
+const recordTerminalFailure = async (
   attemptId: string,
   jobId: string,
-): Promise<void> => {
-  await db.transaction(async (tx): Promise<void> => {
-    await tx
-      .update(forwardAttempts)
-      .set({
-        status: "failed",
-        error: "endpoint_unavailable",
-        finishedAt: new Date(),
-      })
-      .where(eq(forwardAttempts.id, attemptId));
-    await tx
-      .update(jobs)
-      .set({
-        status: "done",
-        lockedAt: null,
-        lastError: "endpoint_unavailable",
-      })
-      .where(eq(jobs.id, jobId));
-  });
-};
-
-const recordSendFailure = async (
-  attemptId: string,
-  jobId: string,
-  input: {
-    error: string;
-    responseStatus: number | null;
-    responseSnippet: string | null;
-    durationMs: number | null;
-  },
+  input: FailureDetails,
 ): Promise<void> => {
   await db.transaction(async (tx): Promise<void> => {
     await tx
@@ -112,6 +99,125 @@ const recordSuccess = async (
   });
 };
 
+const recordRetryableFailure = async (
+  attempt: ForwardAttempt,
+  jobId: string,
+  input: FailureDetails,
+): Promise<void> => {
+  const canRetry = shouldRetry(attempt.retryCount);
+  const retryDelayMs = canRetry
+    ? calculateRetryDelayMs(attempt.retryCount)
+    : null;
+  const now = new Date();
+
+  await db.transaction(async (tx): Promise<void> => {
+    await tx
+      .select({ id: deliveries.id })
+      .from(deliveries)
+      .where(eq(deliveries.id, attempt.deliveryId))
+      .for("update");
+
+    await tx
+      .update(forwardAttempts)
+      .set({
+        status: "failed",
+        error: input.error,
+        responseStatus: input.responseStatus,
+        responseSnippet: input.responseSnippet,
+        durationMs: input.durationMs,
+        finishedAt: now,
+      })
+      .where(eq(forwardAttempts.id, attempt.id));
+
+    await tx
+      .update(jobs)
+      .set({
+        status: "done",
+        lockedAt: null,
+        lastError: input.error,
+      })
+      .where(eq(jobs.id, jobId));
+
+    if (!canRetry || retryDelayMs === null) {
+      return;
+    }
+
+    const [latest] = await tx
+      .select({
+        maxAttemptNumber: sql<
+          number | null
+        >`max(${forwardAttempts.attemptNumber})`,
+      })
+      .from(forwardAttempts)
+      .where(eq(forwardAttempts.deliveryId, attempt.deliveryId));
+    const attemptNumber = nextAttemptNumber(latest?.maxAttemptNumber ?? null);
+    const nextAttemptId = crypto.randomUUID();
+    const [nextAttempt] = await tx
+      .insert(forwardAttempts)
+      .values({
+        id: nextAttemptId,
+        chainId: attempt.chainId,
+        deliveryId: attempt.deliveryId,
+        workspaceId: attempt.workspaceId,
+        endpointId: attempt.endpointId,
+        attemptNumber,
+        retryCount: attempt.retryCount + 1,
+        trigger: "retry",
+        status: "pending",
+        createdAt: now,
+      })
+      .returning({ id: forwardAttempts.id });
+
+    if (!nextAttempt) {
+      throw new Error("Retry attempt insert did not return an id");
+    }
+
+    await tx.insert(jobs).values({
+      attemptId: nextAttempt.id,
+      runAt: new Date(now.getTime() + retryDelayMs),
+    });
+  });
+};
+
+const errorNameOf = (error: unknown): string | null => {
+  if (error instanceof Error) {
+    return error.name;
+  }
+  if (
+    typeof error === "object" &&
+    error !== null &&
+    "name" in error &&
+    typeof error.name === "string"
+  ) {
+    return error.name;
+  }
+  return null;
+};
+
+const classifyTransportError = (error: unknown): string => {
+  const name = errorNameOf(error);
+  if (name === "TimeoutError" || name === "AbortError") {
+    return "timeout";
+  }
+  const message =
+    error instanceof Error
+      ? error.message.trim()
+      : typeof error === "string"
+        ? error.trim()
+        : "";
+  const safeMessage = message.length > 0 ? message : "Unknown network error";
+  return `network_error: ${safeMessage}`.slice(0, 500);
+};
+
+const isReplayChain = async (attempt: ForwardAttempt): Promise<boolean> => {
+  const [root] = await db
+    .select({ trigger: forwardAttempts.trigger })
+    .from(forwardAttempts)
+    .where(eq(forwardAttempts.id, attempt.chainId))
+    .limit(1);
+  return (root?.trigger ?? attempt.trigger) === "replay";
+};
+
 const processJob = async (claimed: ClaimedJobRow): Promise<void> => {
   const [attempt] = await db
     .select()
@@ -140,8 +246,14 @@ const processJob = async (claimed: ClaimedJobRow): Promise<void> => {
     return;
   }
 
-  if (!endpoint.active || endpoint.forwardUrl === null) {
-    await failUnavailableAttempt(attempt.id, claimed.id);
+  const forwardUrl = endpoint.forwardUrl;
+  if (!endpoint.active || forwardUrl === null) {
+    await recordTerminalFailure(attempt.id, claimed.id, {
+      error: "endpoint_unavailable",
+      responseStatus: null,
+      responseSnippet: null,
+      durationMs: null,
+    });
     return;
   }
 
@@ -152,28 +264,38 @@ const processJob = async (claimed: ClaimedJobRow): Promise<void> => {
       .where(eq(forwardAttempts.id, attempt.id));
   }
 
+  try {
+    await assertSafeForwardUrl(forwardUrl);
+  } catch (error) {
+    if (error instanceof ForwardUrlError) {
+      await recordTerminalFailure(attempt.id, claimed.id, {
+        error: error.code,
+        responseStatus: null,
+        responseSnippet: null,
+        durationMs: null,
+      });
+      return;
+    }
+    throw error;
+  }
+
+  const replay = await isReplayChain(attempt);
   const headers = buildForwardHeaders(delivery.headers, {
     deliveryId: delivery.id,
     attemptNumber: attempt.attemptNumber,
-    replay: attempt.trigger === "replay",
+    replay,
   });
 
   let result: ForwardSendResult;
   try {
-    result = await sendForwardRequest(
-      endpoint.forwardUrl,
-      headers,
-      delivery.body,
-    );
+    result = await sendForwardRequest(forwardUrl, headers, delivery.body);
   } catch (error) {
-    const errorName = error instanceof Error ? error.name : "UnknownError";
-    await recordSendFailure(attempt.id, claimed.id, {
-      error: "internal_error",
+    await recordRetryableFailure(attempt, claimed.id, {
+      error: classifyTransportError(error),
       responseStatus: null,
       responseSnippet: null,
       durationMs: null,
     });
-    console.error(`[forward-worker] Request failed: ${errorName}`);
     return;
   }
 
@@ -186,12 +308,32 @@ const processJob = async (claimed: ClaimedJobRow): Promise<void> => {
     return;
   }
 
-  await recordSendFailure(attempt.id, claimed.id, {
+  if (result.responseStatus >= 500) {
+    await recordRetryableFailure(attempt, claimed.id, {
+      error: `http_${result.responseStatus}`,
+      responseStatus: result.responseStatus,
+      responseSnippet: result.responseSnippet,
+      durationMs: result.durationMs,
+    });
+    return;
+  }
+
+  await recordTerminalFailure(attempt.id, claimed.id, {
     error: `http_${result.responseStatus}`,
     responseStatus: result.responseStatus,
     responseSnippet: result.responseSnippet,
     durationMs: result.durationMs,
   });
+};
+
+const reclaimStaleJobs = async (): Promise<void> => {
+  await db.execute(sql`
+    update jobs
+    set status = 'queued', locked_at = null, updated_at = now()
+    where status = 'running'
+      and locked_at is not null
+      and locked_at < now() - (${env.STALE_JOB_MS}::int * interval '1 millisecond')
+  `);
 };
 
 export const runForwardOnce = async (): Promise<number> => {
@@ -201,6 +343,8 @@ export const runForwardOnce = async (): Promise<number> => {
   tickRunning = true;
 
   try {
+    await reclaimStaleJobs();
+
     const claimed = await db.execute<ClaimedJobRow>(sql`
       update jobs
       set status = 'running', locked_at = now(), updated_at = now()
@@ -219,10 +363,10 @@ export const runForwardOnce = async (): Promise<number> => {
       try {
         await processJob(claimedJob);
       } catch (error) {
-        const errorName = error instanceof Error ? error.name : "UnknownError";
+        const errorName = errorNameOf(error) ?? "UnknownError";
         console.error(`[forward-worker] Job processing failed: ${errorName}`);
         try {
-          await recordSendFailure(claimedJob.attempt_id, claimedJob.id, {
+          await recordTerminalFailure(claimedJob.attempt_id, claimedJob.id, {
             error: "internal_error",
             responseStatus: null,
             responseSnippet: null,

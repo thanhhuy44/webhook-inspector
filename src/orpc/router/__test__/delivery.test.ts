@@ -32,8 +32,11 @@ const insertDelivery = async (values: NewDelivery): Promise<string> => {
   return row.id;
 };
 
-const insertAttempt = async (values: NewForwardAttempt): Promise<void> => {
-  await db.insert(forwardAttempts).values(values);
+const insertAttempt = async (
+  values: Omit<NewForwardAttempt, "id" | "chainId">,
+): Promise<void> => {
+  const id = crypto.randomUUID();
+  await db.insert(forwardAttempts).values({ id, chainId: id, ...values });
 };
 
 describe("delivery P0 procedures", () => {

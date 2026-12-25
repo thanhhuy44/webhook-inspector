@@ -97,9 +97,12 @@ export const handleIngest = async (
     }
 
     if (endpoint.forwardUrl !== null) {
+      const attemptId = crypto.randomUUID();
       const [attempt] = await tx
         .insert(forwardAttempts)
         .values({
+          id: attemptId,
+          chainId: attemptId,
           deliveryId: delivery.id,
           workspaceId: endpoint.workspaceId,
           endpointId: endpoint.id,

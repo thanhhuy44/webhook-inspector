@@ -32,6 +32,7 @@ export const forwardAttempts = pgTable(
     id: uuid("id")
       .primaryKey()
       .$defaultFn((): string => crypto.randomUUID()),
+    chainId: uuid("chain_id").notNull(),
     deliveryId: uuid("delivery_id")
       .notNull()
       .references(() => deliveries.id, { onDelete: "cascade" }),
