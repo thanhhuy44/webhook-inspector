@@ -57,7 +57,7 @@ Bổ sung `1.3` full error matrix + unbounded-body protection + binary preservat
 | Phase | Theme                                                | Tasks   | Status |
 | ----- | ---------------------------------------------------- | ------- | ------ |
 | 0     | Foundation, workspace, shell                         | 0.1–0.3 | 3/3    |
-| 1     | Schema, ingest, signature, forwarder/worker, API, UI | 1.1–1.6 | 1/6    |
+| 1     | Schema, ingest, signature, forwarder/worker, API, UI | 1.1–1.6 | 2/6    |
 | 2     | Demo receiver, seed, e2e, deploy, README             | 2.1–2.3 | 0/3    |
 
 Legend: `[ ]` todo, `[~]` in progress, `[x]` done (Gate passed + evidence recorded).
@@ -121,7 +121,7 @@ Legend: `[ ]` todo, `[~]` in progress, `[x]` done (Gate passed + evidence record
 - **Depends:** 0.2 · **Spec:** AGENTS.md §6
 - **Files:** Create `src/db/schema/endpoint.ts`, `delivery.ts`, `forward-attempt.ts`, `job.ts`, `src/lib/endpoints/ids.ts`, `src/lib/endpoints/__test__/ids.test.ts`; modify `src/db/schema/index.ts`, `relations.ts`; generate migration.
 - **Deliverable:** `endpoints` (slug 24 base62 unique, `secret` `whsec_`+32 bytes base64url, `forwardUrl` nullable, `active`), `deliveries` (`body bytea`, `bodyText`, `isBinary`, `headers` jsonb, `signatureStatus`, `signatureHeader`, `bodySize`), `forward_attempts` (attemptNumber unique per delivery, `retryCount`, `trigger`, `status`, responseStatus/Snippet/error/durationMs), `jobs` (attemptId unique, status, runAt, lockedAt, lastError); indexes and enums per §6; helpers `generateSlug`, `generateSecret`, `rotateSecret`, `nextAttemptNumber`.
-- **Steps:** [x] failing id/schema tests → [x] FAIL → [x] implement + migration → [x] `bun run db:generate && bun run db:migrate && bun run test` PASS → [ ] commit `feat(db): endpoints, deliveries, attempts and jobs`
+- **Steps:** [x] failing id/schema tests → [x] FAIL → [x] implement + migration → [x] `bun run db:generate && bun run db:migrate && bun run test` PASS → [x] commit `feat(db): endpoints, deliveries, attempts and jobs` (`885e974`)
 - **Gate:** migration applies; indexes/unique constraints verified; no secret leakage in helper logs.
 - **Evidence:**
   - User approved correcting the signing-secret length typo to 49; the format remains `whsec_` plus 32 random bytes encoded as 43 base64url characters. `AGENTS.md` now reflects that decision.
@@ -131,14 +131,19 @@ Legend: `[ ]` todo, `[~]` in progress, `[x]` done (Gate passed + evidence record
   - Gate plus lint/typecheck: `bun run db:generate && bun run db:migrate && bun run lint && bun run typecheck && bun run test` exited 0; `11 passed` files, `55 passed` tests. Generation reported no remaining schema changes.
   - ID tests cover base62 slug format, decoded 32-byte secrets, rotation, numbering bounds, and no console logging.
 
-### [ ] TASK-1.2 — HMAC signature verification helpers
+### [x] TASK-1.2 — HMAC signature verification helpers
 
 - **Depends:** 1.1 · **Spec:** AGENTS.md §7
 - **Files:** Create `src/lib/webhooks/signature.ts`, `src/lib/webhooks/__test__/signature.test.ts`.
 - **Deliverable:** `signPayload(secret, rawBytes)` → `sha256=<64 lowercase hex>` using HMAC-SHA256 over exact bytes; `verifySignature(secret, rawBytes, header)` → `valid|invalid|missing`; strict `/^sha256=([0-9a-f]{64})$/i`, `crypto.timingSafeEqual`; known test vector asserted.
-- **Steps:** [ ] failing unit tests (known vector, valid, invalid, missing, malformed, binary payload) → [ ] FAIL → [ ] implement → [ ] PASS → [ ] commit `feat(webhooks): HMAC signature verification`
+- **Steps:** [x] failing unit tests (known vector, valid, invalid, missing, malformed, binary payload) → [x] FAIL → [x] implement → [x] PASS → [ ] commit `feat(webhooks): HMAC signature verification`
 - **Gate:** all signature states + constant-time comparison tested.
-- **Evidence:** <!-- paste real outputs -->
+- **Evidence:**
+  - RED: signature suite exited 1 because the implementation module did not exist.
+  - GREEN: `bun run test src/lib/webhooks/__test__/signature.test.ts` reported `1 passed` file and `20 passed` tests.
+  - Verified signing against RFC 4231 §4.3's published HMAC-SHA256 digest (https://www.rfc-editor.org/rfc/rfc4231.txt, accessed 2026-12-25).
+  - Tests cover valid/invalid/missing, uppercase hex/prefix, malformed/truncated/oversized headers and trailing newlines, binary re-encoding rejection, JSON whitespace/line endings, and changed secrets. A spy delegates to the real `timingSafeEqual` and checks both arguments are 32 bytes.
+  - `bun run lint && bun run typecheck && bun run test` exited 0: `12 passed` files, `75 passed` tests.
 
 ### [ ] TASK-1.3 — Public ingest route POST /hooks/{slug}
 
