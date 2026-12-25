@@ -1,293 +1,372 @@
-# template-start
+# Webhook Inspector
 
-Fullstack TanStack Start template: React 19, type-safe oRPC API, Drizzle ORM
-(PostgreSQL), better-auth authentication, Shadcn UI and Tailwind CSS v4.
+Capture, HMAC-verify, inspect, forward with durable retries, and replay webhooks.
 
-## Tech Stack
+[Live demo](https://webhook-inspector.filixer.uk) · [GitHub](https://github.com/thanhhuy44/webhook-inspector) · [MIT License](LICENSE)
 
-| Layer        | Technology                                                  |
-| ------------ | ----------------------------------------------------------- |
-| Framework    | [TanStack Start](https://tanstack.com/start) + React 19     |
-| Routing      | [TanStack Router](https://tanstack.com/router) (file-based) |
-| Server state | [TanStack Query](https://tanstack.com/query) + oRPC         |
-| API          | [oRPC](https://orpc.unnoq.com) (RPC + OpenAPI)              |
-| Database     | [Drizzle ORM](https://orm.drizzle.team) + PostgreSQL        |
-| Auth         | [better-auth](https://www.better-auth.com)                  |
-| UI           | [Shadcn UI](https://ui.shadcn.com) (Base UI, `base-nova`)   |
-| Styling      | [Tailwind CSS v4](https://tailwindcss.com)                  |
-| Forms        | react-hook-form + zod                                       |
-| Testing      | [Vitest](https://vitest.dev) + Testing Library              |
+Webhook Inspector gives each workspace endpoints with an unguessable ingest URL
+and an HMAC signing secret. A `POST` to `/hooks/{slug}` stores the exact request
+bytes, headers, and signature verdict in PostgreSQL, queues the first forwarding
+attempt in the same transaction, and returns `202` immediately. A background
+worker makes SSRF-checked outbound attempts with bounded timeouts, exponential
+backoff, and durable retries. The UI shows deliveries, pretty JSON bodies,
+headers, and the full attempt timeline, with a Replay button that starts a fresh
+attempt chain.
 
-## Requirements
+## Live demo
 
-- [Bun](https://bun.sh) (package manager and script runner)
-- PostgreSQL 14+ (only for database-backed features)
+- URL: <https://webhook-inspector.filixer.uk>
+- Email: `demo@webhook-inspector.local`
+- Password: `demo-password-2027`
 
-## Getting Started
+The seeded `Demo endpoint` forwards to the built-in `/demo/receiver` route. Open
+a delivery, select **Attempts**, and click **Replay delivery** to see a new
+attempt chain succeed against the receiver. The seeded `No forward target`
+endpoint shows capture without forwarding and the disabled Replay hint.
 
-```bash
-# 1. Install dependencies
-bun install
+Try the public ingest endpoint yourself with the curl example below using the
+endpoint's ingest path and signing secret from the UI.
 
-# 2. Configure environment
-cp .env.example .env.local
-bunx @better-auth/cli secret   # paste the value into BETTER_AUTH_SECRET
+## Screenshots
 
-# 3. Create the database tables
-bun run db:generate            # generate SQL migrations from src/db/schema
-bun run db:migrate             # apply pending migrations
+Delivery detail showing an initial `502` failure followed by a successful retry:
 
-# 4. Start the dev server on http://localhost:3000
-bun dev
-```
+![Delivery detail with Attempt #1 Failed 502 and Attempt #2 Retry Succeeded 200](docs/screenshots/delivery-retry-chain.png)
 
-`.env.local` is gitignored. Use `.env.local` for local secrets and `.env` for
-shared defaults — `drizzle.config.ts` loads `.env.local` first, then `.env`.
+The same delivery after clicking Replay — a fresh `Replay` chain (`Attempt #3`)
+succeeds against `/demo/receiver`:
 
-## Commands
+![Delivery detail after replay with Attempt #3 Replay Succeeded 200](docs/screenshots/delivery-replay-success.png)
 
-| Command                 | Description                               |
-| ----------------------- | ----------------------------------------- |
-| `bun dev`               | Dev server on port 3000                   |
-| `bun run build`         | Production build                          |
-| `bun run start`         | Run the built server                      |
-| `bun run lint`          | ESLint                                    |
-| `bun run format`        | Prettier write + ESLint fix               |
-| `bun run check`         | Prettier check only                       |
-| `bun run test`          | Run all unit tests (Vitest)               |
-| `bun run test:watch`    | Vitest watch mode                         |
-| `bun run test:coverage` | Vitest with coverage                      |
-| `bun run db:generate`   | Generate migrations from schema changes   |
-| `bun run db:migrate`    | Apply pending migrations                  |
-| `bun run db:push`       | Push schema directly to the DB (dev only) |
-| `bun run db:studio`     | Drizzle Studio GUI                        |
+## Features
 
-## Project Structure
-
-```
-src/
-├── routes/                     # File-based routes (thin: routing, loaders, search params)
-│   ├── __root.tsx              # Root document shell, global providers, devtools, Toaster
-│   ├── index.tsx               # Landing page
-│   ├── login.tsx               # Login page
-│   ├── register.tsx            # Registration page
-│   ├── _authenicated/          # Pathless layout guard (auth required)
-│   │   ├── route.tsx           # beforeLoad session check → redirect to /login
-│   │   └── todos/index.tsx     # /todos: search-schema validation + loader prefetch
-│   ├── api.$.ts                # OpenAPI handler at /api (auto-generated docs)
-│   ├── api.rpc.$.ts            # oRPC RPC handler at /api/rpc
-│   └── api/auth/$.ts           # better-auth catch-all handler
-├── features/                   # Feature modules (see "Feature Modules" below)
-│   ├── auth/                   # login.tsx, register.tsx, schema.ts, __test__/
-│   └── todo/                   # Canonical reference feature
-├── orpc/
-│   ├── router/                 # Procedure definitions (todo.ts) + index.ts barrel
-│   ├── procedure.ts            # publicProcedure / protectedProcedure middleware
-│   └── client.ts               # Isomorphic client + TanStack Query utils (`orpc`)
-├── db/
-│   ├── schema/                 # One file per table, barrel-exported from index.ts
-│   └── index.ts                # Drizzle client instance
-├── lib/
-│   ├── auth/                   # index.ts (server), client.ts, functions.ts (server fns)
-│   └── utils.ts                # cn() helper
-├── components/
-│   ├── ui/                     # Shadcn primitives
-│   ├── root-provider.tsx       # QueryClient factory
-│   └── devtools.tsx            # TanStack Query devtools panel
-├── test/                       # Vitest setup + shared test utils
-├── env.ts                      # Type-safe env via @t3-oss/env-core
-├── router.tsx                  # Router instance + SSR query integration
-└── styles.css                  # Tailwind v4 + Shadcn theme tokens
-```
+- **Workspace isolation** — email/password auth with one personal workspace per
+  user; cross-workspace resources return `404`.
+- **Endpoint management** — create, edit, enable/disable, rotate signing secret,
+  and delete (cascades deliveries, attempts, and jobs).
+- **Exact-byte ingest** — raw request bytes stored in `bytea`, HMAC-SHA256 verified
+  over those bytes (not re-serialized JSON), headers normalized to lowercase and
+  duplicates joined with `, `.
+- **Bounded protocol** — streaming 1 MB body cap (`413 payload_too_large`), 32 KB
+  header cap (`431 headers_too_large`), non-POST `405` with `Allow: POST`,
+  disabled endpoints `410`, unknown slugs `404`.
+- **Durable forwarding queue** — PostgreSQL jobs claimed with
+  `FOR UPDATE SKIP LOCKED`, stale running jobs reclaimed after `STALE_JOB_MS`,
+  per-attempt SSRF validation, no redirects, 5 s timeout, every outbound request
+  recorded as its own attempt.
+- **Retry policy** — `2xx` succeeds; `3xx`/`4xx` fail permanently; `5xx`,
+  timeout, and network errors retry with `RETRY_BASE_DELAY_MS ×
+RETRY_MULTIPLIER^retryCount` until `RETRY_MAX_ATTEMPTS`.
+- **Replay** — starts a new chain (`trigger: replay`, `retryCount = 0`, next
+  monotonic attempt number) and works even while an older chain is still
+  retrying. Requires an active endpoint with a forward URL (`409
+endpoint_unavailable` or `400 forward_url_missing`).
+- **Inspection UI** — endpoint list/search, endpoint detail with copy controls,
+  masked secret reveal, active switch, edit/delete/rotate confirmations,
+  deliveries table with URL filters (`signatureStatus`, `forwardStatus`, `q`,
+  `page`, `limit`), 2 s polling, pretty JSON/text/binary body panel, headers
+  table, attempts timeline, and replay controls.
+- **Ops** — `/healthz` checks PostgreSQL, Dockerfile, Coolify deploy notes, CI
+  workflow, MIT license, and seed/demo receiver.
 
 ## Architecture
 
-### Routing (TanStack Router)
-
-Routes are files in `src/routes/`. `src/routeTree.gen.ts` is generated — do not
-edit it. Route files stay **thin**: they own routing, loaders, `validateSearch`
-and page assembly only; domain logic lives in `src/features/<name>/`.
-
-Protected routes use the pathless layout guard at `src/routes/_authenicated/`
-(the spelling is legacy — keep it when adding nested pages). Its `beforeLoad`
-calls the `getSession` server function and redirects to `/login` when there is
-no session.
-
-Search params are validated with Zod and used as the single source of truth for
-pagination, filtering and search:
-
-```tsx
-export const Route = createFileRoute("/_authenicated/todos/")({
-  validateSearch: todoSearchSchema,
-  loaderDeps: ({ search }) => search,
-  loader: async ({ deps, context }) => {
-    await context.queryClient.query(
-      orpc.todo.getAll.queryOptions({ input: deps }),
-    );
-  },
-  component: TodosPage,
-});
+```mermaid
+flowchart LR
+  sender[Sender / curl] -->|POST /hooks/:slug</br>X-Webhook-Signature| ingest[TanStack Start ingest route]
+  ingest -->|one transaction:</br>delivery + attempt #1 + queued job| pg[(PostgreSQL 16)]
+  worker[In-process worker</br>FOR UPDATE SKIP LOCKED] -->|claim due jobs / reclaim stale| pg
+  worker -->|SSRF check, 5s timeout, no redirects</br>X-Webhook-ID / Attempt / Replay| target[forwardUrl]
+  ui[Endpoints & deliveries UI</br>TanStack Router + Query] -->|oRPC session procedures| api[oRPC router]
+  api --> pg
+  ui -.->|poll every 2s while visible / pending| api
+  target -.->|response snippet + status| worker
+  worker -->|attempt outcome, retry attempt + job| pg
 ```
 
-### Feature Modules
+The ingest route resolves the slug, validates method and limits, verifies the
+signature against the current endpoint secret, and writes the delivery plus the
+initial attempt and queued job in one database transaction. It never performs
+outbound requests inline. A single in-process worker polls PostgreSQL, reclaims
+stale locked jobs, validates `forwardUrl` with DNS/IP checks on every attempt,
+forwards the stored body and filtered headers, records the outcome, and schedules
+the next retry when applicable.
 
-All feature modules in `src/features/<feature_name>/` follow the canonical
-pattern implemented by `src/features/todo/`:
+## Design decisions
 
-```
-src/features/<feature_name>/
-├── index.tsx                  # Page assembly inside ContextProvider
-├── context/index.tsx          # ALL queries, mutations and UI state (action, selected<Item>)
-├── components/                # In-page views (header, filter, table)
-├── modals/                    # Overlay dialogs (upsert, delete-confirm)
-└── __test__/                  # Unit tests mocking the feature context
-```
+- **PostgreSQL is the queue.** There is no Redis or queue library. Jobs live in
+  `jobs` with `FOR UPDATE SKIP LOCKED`, due times, stale-lock recovery, and
+  transactionally linked attempt rows. The worker runs inside the Node server
+  process.
+- **Single replica in MVP.** The worker is in-process, so deploy one application
+  replica. Horizontal scaling / multiple worker replicas is intentionally out of
+  scope for this MVP.
+- **At-least-once forwarding.** A crash after an outbound send but before the
+  attempt/job transaction commits can cause a duplicate send when the stale job
+  is reclaimed. Receivers should deduplicate using `X-Webhook-ID` (and can inspect
+  `X-Webhook-Attempt` / `X-Webhook-Replay`). This tradeoff is documented rather
+  than claiming exactly-once delivery.
+- **Exact raw bytes.** Bodies are stored as PostgreSQL `bytea` and HMAC
+  verification uses those bytes. UTF-8 text is kept for display when valid;
+  invalid UTF-8 or text containing NUL is exposed as base64 (`isBinary`) so the
+  original bytes are never altered. Headers are stored lowercased with duplicates
+  joined by `, `; the signature verdict is computed at ingest against the current
+  secret and remains fixed for the stored delivery.
+- **No redirect following and permanent 3xx/4xx.** Forward requests use
+  `redirect: "manual"`; `3xx` and `4xx` are not retried. `5xx`, network errors,
+  and timeouts schedule retries with exact exponential backoff until the attempt
+  cap.
+- **SSRF guard on every attempt.** The guard validates `http`/`https` URLs without
+  credentials, resolves all A/AAAA records, and blocks loopback, private,
+  link-local, CGNAT, multicast, unspecified, reserved, and IPv4-mapped IPv6
+  ranges. It re-runs on every attempt so a changed `forwardUrl` is checked at
+  send time. Any port is allowed. `ALLOW_PRIVATE_FORWARD=true` is a local
+  development/test bypass only and defaults to `false`.
+- **DNS rebinding limitation.** Pre-resolve validation plus `fetch` can still
+  re-resolve between the check and the actual connection; full rebinding
+  prevention would require binding the validated IP in the HTTP client, which is
+  a documented MVP limitation.
+- **Replay chains.** `forward_attempts.chain_id` groups retries with their root
+  attempt so `X-Webhook-Replay` stays correct even when a replay is queued while
+  an older chain is retrying. Attempt numbers are monotonic per delivery and
+  serialized by a row lock on the delivery.
+- **Secrets.** Each endpoint has a 49-character signing secret (`whsec_` + 32
+  random bytes base64url). Secrets are returned only to the owning workspace on
+  endpoint get/create/update/rotate and are never included in endpoint lists,
+  delivery payloads, or delivery details. Rotation affects future ingest verdicts;
+  stored deliveries keep their verdict. The UI masks secrets by default and
+  re-masks after rotation.
+- **HTTP transport limits.** Node's default header parser limit is 16 KB, lower
+  than the application's 32 KB cap. The start script raises the transport parser
+  limit with `node --max-http-header-size=65536` so requests between 16 KB and
+  32 KB reach the app and requests over 32 KB get the application's JSON `431`.
+  Oversized bodies are read natively with a bounded iterator and rejected with a
+  `Connection: close` response so the error response can flush safely.
+- **No redirects, notifications, routing rules, scheduling, teams, or billing.**
+  Non-goals from the design remain out of scope.
 
-Key rules:
+## Tech stack
 
-- **One context per feature.** Components never call `useQuery` / `useMutation`
-  directly — they read everything from `use<Feature>Context()`.
-- **Action-driven UI.** `type Action = null | "create" | "update" | "delete"`
-  plus `selected<Item>` controls which modal is open. Mutations reset both and
-  invalidate `orpc.<feature>.getAll.key()` on success.
-- **Single upsert modal.** Create and edit share `modals/upsert.tsx`, with a
-  unified schema, `form.reset()` when opening, and `isEditing` derived from
-  `action` and `selected<Item>`.
-- **URL-first filters.** Search input is debounced (500 ms) before navigating,
-  and every filter change resets the page to `1`.
-- **Tests are mandatory.** Every component and modal gets a test in `__test__/`
-  that spies on `use<Feature>Context` — no network or MSW mocks.
+TanStack Start + TanStack Router + TanStack Query, React 19, TypeScript strict,
+oRPC, Drizzle ORM + PostgreSQL 16, better-auth, shadcn/ui (Base UI, `base-nova`),
+Tailwind CSS v4, react-hook-form + Zod, Vitest + Testing Library, Playwright,
+Bun 1.4.5, Node 26.
 
-See `.opencode/rules/feature-pattern.md` for the full specification and
-`.opencode/rules/testing-rules.md` for the testing contract.
+## Local setup
 
-### API Layer (oRPC)
-
-- `src/orpc/router/*.ts` — procedures with Zod input validation.
-- `src/orpc/procedure.ts` — `publicProcedure` and `protectedProcedure` (session
-  check that injects `user` and `session` into the context).
-- `src/orpc/client.ts` — isomorphic client: calls the router directly on the
-  server, `RPCLink` fetch on the client. Exports `client` (raw) and `orpc`
-  (TanStack Query utils: `.queryOptions()`, `.mutationOptions()`, `.key()`).
-- Handlers: `/api/rpc` (RPC) and `/api` (OpenAPI + interactive docs).
-
-Example procedure:
-
-```ts
-export const todoRouter = {
-  getAll: protectedProcedure
-    .input(
-      z.object({
-        page: z.number().int().positive().optional().default(1),
-        limit: z.number().int().positive().max(100).optional().default(10),
-        search: z.string().optional(),
-        status: todoStatusEnum.optional(),
-      }),
-    )
-    .handler(async ({ input, context }) => {
-      // ...drizzle query scoped to context.user.id
-      return { data, pagination: { page, limit, total } };
-    }),
-};
-```
-
-### Database (Drizzle ORM + PostgreSQL)
-
-- One file per table/module in `src/db/schema/`, re-exported from
-  `src/db/schema/index.ts`; `relations.ts` holds table relations.
-- `src/db/index.ts` exposes the Drizzle client (`db`).
-- `drizzle/` contains generated migrations; `drizzle.config.ts` points at
-  `./src/db/schema/*.ts` and reads `DATABASE_URL`.
-- Infer types from the schema instead of duplicating them:
-  `typeof todo.$inferSelect` / `$inferInsert`.
-
-### Authentication (better-auth)
-
-- `src/lib/auth/index.ts` — server config: Drizzle adapter (PostgreSQL), UUID
-  ids, email + password, `tanstackStartCookies()` plugin.
-- `src/lib/auth/client.ts` — `authClient` for the browser
-  (`authClient.useSession()`).
-- `src/lib/auth/functions.ts` — `getSession` / `ensureSession` server functions.
-- `src/routes/api/auth/$.ts` — auth catch-all handler.
-- Auth feature UI lives in `src/features/auth/` (login, register, zod schemas).
-
-Regenerate auth tables after changing the config:
+Requirements: Bun 1.4.5, Node 26, PostgreSQL 16 (or Docker), and Chromium via
+Playwright only if you want to run e2e tests.
 
 ```bash
-bunx @better-auth/cli generate --config src/lib/auth/index.ts
-bun run db:generate
+bun install --frozen-lockfile
+
+# PostgreSQL 16 on loopback port 55434 (matches the example env below)
+docker run -d --name webhook-inspector-postgres \
+  -e POSTGRES_USER=postgres -e POSTGRES_PASSWORD=postgres \
+  -e POSTGRES_DB=webhook_inspector \
+  -p 127.0.0.1:55434:5432 postgres:16-alpine
+docker exec webhook-inspector-postgres createdb -U postgres webhook_inspector_test
+```
+
+Create a local `.env.local` (never commit it) with at least:
+
+```dotenv
+DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:55434/webhook_inspector
+TEST_DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:55434/webhook_inspector_test
+BETTER_AUTH_URL=http://localhost:3000
+BETTER_AUTH_SECRET=local-dev-secret-at-least-thirty-two-characters
+APP_URL=http://localhost:3000
+ALLOW_PRIVATE_FORWARD=true
+```
+
+`ALLOW_PRIVATE_FORWARD=true` is for local development only so the worker can
+forward to the built-in `/demo/receiver` on localhost. Keep it `false` in public
+deployments. All environment variables and defaults are listed below.
+
+```bash
 bun run db:migrate
+bun run db:seed          # idempotent demo user, 2 endpoints, 12 deliveries
+bun dev                  # http://localhost:3000
 ```
 
-### Environment Variables
-
-`src/env.ts` validates variables with `@t3-oss/env-core`:
-
-| Variable             | Scope  | Purpose                                  |
-| -------------------- | ------ | ---------------------------------------- |
-| `DATABASE_URL`       | server | PostgreSQL connection string             |
-| `BETTER_AUTH_SECRET` | server | Session signing secret                   |
-| `BETTER_AUTH_URL`    | server | Public base URL of the app               |
-| `SERVER_URL`         | server | Optional server URL                      |
-| `VITE_APP_TITLE`     | client | Optional app title (`VITE_` prefix only) |
-| `PORT`               | server | Port used by the production server       |
-
-Client variables must be prefixed with `VITE_` and are read from
-`import.meta.env`; server variables come from `process.env`.
-
-### UI & Styling
-
-- `components.json` — Shadcn CLI config (`base-nova` style, Base UI primitives,
-  `@/components` aliases).
-- `src/components/ui/` — Shadcn primitives; add more with:
-
-  ```bash
-  bunx shadcn@latest add <component>
-  ```
-
-- `src/styles.css` — Tailwind v4 import, Shadcn theme tokens, light/dark themes.
-- Fonts: Geist Variable via `@fontsource-variable/geist`.
-- Toasts: `sonner` (`<Toaster />` is mounted in `src/routes/__root.tsx`).
-- Both `@/` path aliases (package.json subpath imports and tsconfig paths)
-  resolve to `src/`.
-
-### Testing
+For a production-mode local run:
 
 ```bash
-bun run test                      # all unit tests
-bun run test src/features/todo    # a single feature
+bun run build
+bun run start
 ```
 
-- Config: `vitest.config.ts` (jsdom, globals, `src/test/setup.ts`).
-- Tests live next to the code: `src/features/<name>/__test__/` for UI and
-  `src/orpc/router/__test__/` for procedures.
-- UI tests mock the feature context with
-  `vi.spyOn(ContextModule, "use<Feature>Context")` and use
-  `@testing-library/user-event` for interactions.
+`bun run start` runs Node with the 64 KB transport header limit described above.
 
-## Adding a Feature
+### Send a signed webhook
 
-Follow the lifecycle in `.opencode/rules/development-lifecycle.md`:
+Open an endpoint in the UI, copy its ingest path and signing secret, then:
 
-1. **Schema** — add `src/db/schema/<table>.ts`, export it from the barrel, run
-   `bun run db:generate` and `bun run db:migrate`.
-2. **Procedure** — add `src/orpc/router/<feature>.ts` (use `protectedProcedure`
-   for user-scoped data) and register it in `src/orpc/router/index.ts`.
-3. **Route & loader** — add a thin route under `src/routes/`, validate search
-   params with Zod, and prefetch with
-   `context.queryClient.query(orpc.<feature>.<method>.queryOptions(...))`.
-4. **Feature UI** — create `src/features/<feature>/` following
-   `src/features/todo/` (context, components, modals, `__test__`).
+```bash
+export APP_URL=http://localhost:3000     # or https://webhook-inspector.filixer.uk
+export INGEST_PATH=/hooks/<slug>
+export WEBHOOK_SECRET='whsec_...'
+export BODY='{"hello":"world"}'
 
-## Code Conventions
+export SIGNATURE="sha256=$(printf '%s' "$BODY" | openssl dgst -sha256 -hmac "$WEBHOOK_SECRET" -binary | xxd -p -c 256)"
+curl -i -X POST "$APP_URL$INGEST_PATH" \
+  -H 'Content-Type: application/json' \
+  -H "X-Webhook-Signature: $SIGNATURE" \
+  --data-raw "$BODY"
+```
 
-- **ES6 arrow functions only** — no `function` declarations for components,
-  handlers or helpers.
-- **Explicit types** — annotate params, return types and props; never `any`.
-- **Infer from schemas** — `z.infer<typeof schema>`, `typeof table.$inferSelect`.
-- **No premature memoization** — React 19 compiler handles it; profile first.
-- **Minimize `useState` / `useEffect`** — derive values, keep filter/search
-  state in the URL, do state transitions in event handlers, and use
-  react-hook-form for forms.
-- **Don't run typecheck/build after small edits** — save them for milestones or
-  when explicitly requested.
+No `xxd`? Compute the same signature with Node:
+
+```bash
+export SIGNATURE="sha256=$(node -e 'const c=require("node:crypto"); console.log(c.createHmac("sha256", process.argv[1]).update(process.argv[2]).digest("hex"))' "$WEBHOOK_SECRET" "$BODY")"
+```
+
+The HMAC must be computed over the exact bytes sent as the body. A missing
+signature still accepts the delivery with verdict `missing`; a wrong or malformed
+signature stores `invalid`. The example above was verified against the live demo
+on 2026-12-25: the endpoint returned `202 Accepted` with a delivery ID, and the
+delivery appeared in the UI with a `Valid` signature badge.
+
+## Environment variables
+
+| Variable                | Required | Default                                 | Notes                                                      |
+| ----------------------- | -------- | --------------------------------------- | ---------------------------------------------------------- |
+| `DATABASE_URL`          | yes      | —                                       | PostgreSQL 16 connection URL                               |
+| `BETTER_AUTH_SECRET`    | yes      | —                                       | Better Auth signing secret (32+ chars)                     |
+| `BETTER_AUTH_URL`       | yes      | `http://localhost:3000`                 | Public origin used by auth                                 |
+| `APP_URL`               | no       | `BETTER_AUTH_URL`                       | Public origin used by the seed for `/demo/receiver`        |
+| `PORT`                  | no       | `3000`                                  | Node server port                                           |
+| `WORKER_POLL_MS`        | no       | `1000`                                  | Worker poll interval                                       |
+| `FORWARD_TIMEOUT_MS`    | no       | `5000`                                  | Per-attempt outbound timeout                               |
+| `RETRY_BASE_DELAY_MS`   | no       | `5000`                                  | Backoff base                                               |
+| `RETRY_MULTIPLIER`      | no       | `4`                                     | `delay = base × multiplier^retryCount`                     |
+| `RETRY_MAX_ATTEMPTS`    | no       | `5`                                     | Attempts in a chain (initial/replay is #1)                 |
+| `ALLOW_PRIVATE_FORWARD` | no       | `false`                                 | Local dev/tests only; bypasses SSRF IP checks when `true`  |
+| `MAX_BODY_BYTES`        | no       | `1048576`                               | 1 MB ingest body cap                                       |
+| `STALE_JOB_MS`          | no       | `60000`                                 | Reclaim running jobs locked longer than this               |
+| `SEED_DEMO_EMAIL`       | no       | `demo@webhook-inspector.local`          | Seed demo login email                                      |
+| `SEED_DEMO_PASSWORD`    | no       | `demo-password-2027`                    | Seed demo login password                                   |
+| `TEST_DATABASE_URL`     | tests    | `postgresql://…/webhook_inspector_test` | Separate DB used by Vitest/Playwright; must end in `_test` |
+
+Limits enforced by the app: endpoint name ≤ 120 characters; `forwardUrl` ≤ 2048
+characters and must be `http:`/`https:`; body ≤ 1 MB; total request headers ≤
+32 KB; page size default 20, max 100; slug 24 base62 chars; secret 49 chars.
+
+## Testing and verification
+
+```bash
+bun run lint                    # ESLint
+bun run typecheck               # tsc --noEmit
+bun run test                    # Vitest: pure units, real-Postgres integration, context-mocked UI
+bun run build                   # Vite production build + Nitro server bundle
+bun run test:e2e                # Playwright against production build + test database
+bun run test src/lib/forward    # focused suite
+bun run check                   # Prettier check (see note below)
+```
+
+Vitest integration tests run against real PostgreSQL using `TEST_DATABASE_URL`
+and truncate between tests; they refuse a database URL not ending in `_test`.
+Playwright's global setup runs migrations, truncates the test database, seeds
+demo data, and starts the production server with `ALLOW_PRIVATE_FORWARD=true` so
+the replay flow can reach the built-in `/demo/receiver`. E2E tests use Chromium.
+
+`bun run check` currently reports formatting differences only in the pre-existing
+`opencode.jsonc` configuration file; application code passes lint/typecheck/tests.
+
+### Measured results
+
+Measured on 2026-12-25 on local Linux with Bun 1.4.5, Node 26.13.1, and PostgreSQL
+16 (`postgres:16-alpine`):
+
+- `bun run test`: **44 test files, 320 tests passed**.
+- `bun run test:e2e`: **3 Playwright tests passed** against the production build
+  (create endpoint/ingest, inspect 404, replay success) in about 20 seconds.
+- `bun run lint`, `bun run typecheck`, and `bun run build`: exit 0.
+- Docker image `webhook-inspector:verify`: built successfully, migrations ran,
+  container `/healthz` returned `{"ok":true}` and `/` returned HTTP 200.
+- Live verification: `GET https://webhook-inspector.filixer.uk/healthz` and the
+  signed curl example were verified after deployment; see the Live demo section
+  and TASK-2.3 evidence for the recorded outputs.
+
+## Deployment
+
+### Docker
+
+The multi-stage `Dockerfile` builds the TanStack Start app with Bun 1.4.5 and
+runs the Node 26 production server. The runtime image keeps Bun for migrations
+and seeding, and runs `bun run db:migrate` before starting in the documented
+Coolify flow. `.env*` files are excluded from the Docker build context.
+
+```bash
+docker build -t webhook-inspector .
+docker run --rm -p 3000:3000 \
+  -e DATABASE_URL=postgresql://… \
+  -e BETTER_AUTH_SECRET=… \
+  -e BETTER_AUTH_URL=https://your.domain \
+  -e APP_URL=https://your.domain \
+  webhook-inspector
+```
+
+Run `bun run db:migrate` before the first start (or configure it as the release
+command) and optionally `bun run db:seed` once for the demo data.
+
+### Coolify
+
+Live instance details:
+
+- Project: **Webhook Inspector**, environment `production`, server `localhost`.
+- Application: Git repository `thanhhuy44/webhook-inspector`, branch `main`,
+  build pack **Dockerfile**, exposed port `3000`, health check path `/healthz`,
+  pre-deployment command `bun run db:migrate`.
+- Domain: `http://webhook-inspector.filixer.uk` registered in Coolify behind
+  Cloudflare HTTPS (`https://webhook-inspector.filixer.uk` is the public URL).
+- Database: PostgreSQL 16 standalone resource in the same project/environment.
+- Environment: `DATABASE_URL` (internal Coolify Postgres URL), random
+  `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL=https://webhook-inspector.filixer.uk`,
+  `APP_URL=https://webhook-inspector.filixer.uk`, `PORT=3000`,
+  `ALLOW_PRIVATE_FORWARD=false`, and demo seed credentials. Keep **one replica**:
+  the worker is in-process and not horizontally scaled in this MVP.
+- Seed once after the first successful deployment by running `bun run db:seed`
+  in the application container (Coolify terminal/exec). The seed is idempotent
+  and skips if the demo workspace already exists.
+
+No automatic delivery retention/cleanup is implemented; deliveries stay until
+their endpoint is deleted.
+
+## Project structure
+
+```text
+src/
+  routes/                 thin TanStack Router routes, loaders, server routes
+    hooks/$slug.ts        public POST /hooks/{slug}
+    demo/receiver.ts      public demo receiver
+    healthz.ts            database-backed health check
+    _authenicated/        endpoints and delivery pages
+  features/               endpoint, delivery, auth, home, shell UI modules
+  orpc/router/            endpoint and delivery procedures
+  db/schema/              Drizzle tables (workspaces, endpoints, deliveries,
+                          forward_attempts, jobs, auth tables)
+  db/seed.ts              idempotent demo seed
+  lib/ingest/             bounded raw-body ingest handler
+  lib/webhooks/           HMAC-SHA256 sign/verify helpers
+  lib/forward/            headers, retry policy, send execution, worker
+  lib/http/               SSRF guard, bounded body reader
+  lib/worker/             Nitro startup plugin for the worker
+e2e/                      Playwright critical flows + DB setup
+drizzle/                  SQL migrations and snapshots
+docs/screenshots/         README screenshots
+Dockerfile                production image
+```
+
+## Non-goals
+
+This MVP intentionally does not include event routing/transform rules, custom
+forward header configuration, multiple forward targets/fan-out, scheduled
+webhooks, WebSocket/SSE live tail, teams/multiple workspaces/billing, automatic
+retention, email/Slack notifications, SDK/CLI, GraphQL, redirect following,
+signature schemes beyond `sha256=<hex>`, timestamp tolerance, OAuth/social login,
+binary file download, endpoint import/export, or horizontal worker scaling.
+
+## License
+
+[MIT](LICENSE) © 2026 Thanh Huy
