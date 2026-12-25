@@ -56,7 +56,7 @@ Bổ sung `1.3` full error matrix + unbounded-body protection + binary preservat
 
 | Phase | Theme                                                | Tasks   | Status |
 | ----- | ---------------------------------------------------- | ------- | ------ |
-| 0     | Foundation, workspace, shell                         | 0.1–0.3 | 2/3    |
+| 0     | Foundation, workspace, shell                         | 0.1–0.3 | 3/3    |
 | 1     | Schema, ingest, signature, forwarder/worker, API, UI | 1.1–1.6 | 0/6    |
 | 2     | Demo receiver, seed, e2e, deploy, README             | 2.1–2.3 | 0/3    |
 
@@ -87,7 +87,7 @@ Legend: `[ ]` todo, `[~]` in progress, `[x]` done (Gate passed + evidence record
 - **Depends:** 0.1 · **Spec:** AGENTS.md §6
 - **Files:** Create `src/db/schema/workspace.ts`, `src/lib/workspaces.ts`, `src/db/schema/__test__/workspace.test.ts`; modify `src/db/schema/index.ts`, `relations.ts`, `src/lib/auth/index.ts`; generate migration.
 - **Deliverable:** `workspaces(id, ownerUserId unique FK, name, createdAt)` + `getOrCreateWorkspace(userId)` via better-auth signup hook (verify hooks API); all later tables scoped by `workspaceId`.
-- **Steps:** [x] failing integration test (signup creates workspace, helper idempotent) → [x] FAIL → [x] implement + migration → [x] PASS → [ ] commit `feat(db): workspace isolation`
+- **Steps:** [x] failing integration test (signup creates workspace, helper idempotent) → [x] FAIL → [x] implement + migration → [x] PASS → [x] commit `feat(db): workspace isolation` (`53f2721`)
 - **Gate:** migration clean; signup hook tested against real DB.
 - **Evidence:**
   - RED: `bun run test src/db/schema/__test__/workspace.test.ts` exited 1 because the workspace module did not exist.
@@ -97,14 +97,20 @@ Legend: `[ ]` todo, `[~]` in progress, `[x]` done (Gate passed + evidence record
   - Hook verified against installed Better Auth 1.7.16 declarations/implementation; Context7 served official 1.7.15 documentation. The helper uses the display name `Personal workspace`; no workspace-switching feature is added.
   - Test resets refuse a database whose URL differs from `TEST_DATABASE_URL` or whose name does not end in `_test`; test files run serially.
 
-### [ ] TASK-0.3 — App shell and navigation
+### [x] TASK-0.3 — App shell and navigation
 
 - **Depends:** 0.2 · **Spec:** AGENTS.md §11
 - **Files:** Modify `src/routes/_authenicated/route.tsx` (nav: Endpoints, user/logout), `src/routes/index.tsx` (landing pitch + sign in). Create `src/features/shell/__test__/nav.test.tsx`.
 - **Deliverable:** responsive shell with active nav link and outlet; no workspace switcher.
-- **Steps:** [ ] failing nav test → [ ] FAIL → [ ] implement → [ ] `bun run lint && bun run test && bun run typecheck` PASS → [ ] commit `feat(ui): app shell and navigation`
+- **Steps:** [x] failing nav test → [x] FAIL → [x] implement → [x] `bun run lint && bun run test && bun run typecheck` PASS → [ ] commit `feat(ui): app shell and navigation`
 - **Gate:** nav test passes; no team/switcher UI.
-- **Evidence:** <!-- paste real outputs -->
+- **Evidence:**
+  - RED: `bun run test src/features/shell/__test__/nav.test.tsx` exited 1 because the shell module did not exist. GREEN: `1 passed` file, `5 passed` tests covering context-driven navigation, current user, sign-out interaction/pending state, inactive link, and the placeholder.
+  - Restored the original session guard in the thin authenticated layout. Signed-in visits to `/` redirect to `/endpoints`, including after the existing login/registration flow.
+  - Added only an explicitly labelled Endpoints placeholder so the navigation destination exists. TASK-1.6 remains unchecked and must replace it with actual endpoint management.
+  - `bun run lint && bun run test && bun run typecheck && bun run build` exited 0: `9 passed` files, `36 passed` tests, and a successful production build.
+  - Real Chromium smoke check against the production build: unauthenticated Endpoints redirects to login; registration reaches Endpoints with an active nav link; sign-out returns to login and blocks subsequent protected navigation. At 1440px and 375px, document width equalled viewport width (no horizontal overflow).
+  - 21st check reviewed the three shell view files with zero findings. No workspace switcher, teams, or additional product pages were introduced.
 
 ---
 
