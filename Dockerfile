@@ -14,6 +14,11 @@ FROM node:26-slim AS runtime
 WORKDIR /app
 ENV NODE_ENV=production
 
+# Coolify's HTTP healthcheck executes curl/wget inside the container.
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends curl \
+  && rm -rf /var/lib/apt/lists/*
+
 # Keep Bun for migrations and the seed command; Node runs the built server so
 # the 64KB transport header limit supports the application's 32KB header cap.
 COPY --from=builder /usr/local/bin/bun /usr/local/bin/bun

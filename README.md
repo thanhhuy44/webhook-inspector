@@ -298,8 +298,9 @@ Measured on 2026-12-25 on local Linux with Bun 1.4.5, Node 26.13.1, and PostgreS
 
 The multi-stage `Dockerfile` builds the TanStack Start app with Bun 1.4.5 and
 runs the Node 26 production server. The runtime image keeps Bun for migrations
-and seeding, and runs `bun run db:migrate` before starting in the documented
-Coolify flow. `.env*` files are excluded from the Docker build context.
+and seeding, installs `curl` for Coolify's healthcheck, and runs
+`bun run db:migrate` before starting in the documented Coolify flow. `.env*`
+files are excluded from the Docker build context.
 
 ```bash
 docker build -t webhook-inspector .
