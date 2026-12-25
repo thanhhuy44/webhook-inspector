@@ -4,4 +4,10 @@ import { env } from "@/env";
 
 import * as schema from "./schema/index.ts";
 
-export const db = drizzle(env.DATABASE_URL, { schema });
+// The browser never queries PostgreSQL; keep isomorphic imports inert in UI tests.
+const databaseUrl =
+  typeof window === "undefined"
+    ? env.DATABASE_URL
+    : "postgresql://localhost/unused";
+
+export const db = drizzle(databaseUrl, { schema });

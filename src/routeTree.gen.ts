@@ -19,6 +19,8 @@ import { Route as HooksSlugRouteImport } from './routes/hooks/$slug'
 import { Route as AuthenicatedEndpointsIndexRouteImport } from './routes/_authenicated/endpoints/index'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiRpcSplatRouteImport } from './routes/api.rpc.$'
+import { Route as AuthenicatedEndpointsEndpointIdIndexRouteImport } from './routes/_authenicated/endpoints/$endpointId/index'
+import { Route as AuthenicatedEndpointsEndpointIdDeliveriesDeliveryIdRouteImport } from './routes/_authenicated/endpoints/$endpointId/deliveries/$deliveryId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -70,6 +72,18 @@ const ApiRpcSplatRoute = ApiRpcSplatRouteImport.update({
   path: '/api/rpc/$',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AuthenicatedEndpointsEndpointIdIndexRoute =
+  AuthenicatedEndpointsEndpointIdIndexRouteImport.update({
+    id: '/endpoints/$endpointId/',
+    path: '/endpoints/$endpointId/',
+    getParentRoute: () => AuthenicatedRouteRoute,
+  } as any)
+const AuthenicatedEndpointsEndpointIdDeliveriesDeliveryIdRoute =
+  AuthenicatedEndpointsEndpointIdDeliveriesDeliveryIdRouteImport.update({
+    id: '/endpoints/$endpointId/deliveries/$deliveryId',
+    path: '/endpoints/$endpointId/deliveries/$deliveryId',
+    getParentRoute: () => AuthenicatedRouteRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -81,6 +95,8 @@ export interface FileRoutesByFullPath {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/rpc/$': typeof ApiRpcSplatRoute
   '/endpoints/': typeof AuthenicatedEndpointsIndexRoute
+  '/endpoints/$endpointId/': typeof AuthenicatedEndpointsEndpointIdIndexRoute
+  '/endpoints/$endpointId/deliveries/$deliveryId': typeof AuthenicatedEndpointsEndpointIdDeliveriesDeliveryIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -92,6 +108,8 @@ export interface FileRoutesByTo {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/rpc/$': typeof ApiRpcSplatRoute
   '/endpoints': typeof AuthenicatedEndpointsIndexRoute
+  '/endpoints/$endpointId': typeof AuthenicatedEndpointsEndpointIdIndexRoute
+  '/endpoints/$endpointId/deliveries/$deliveryId': typeof AuthenicatedEndpointsEndpointIdDeliveriesDeliveryIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -105,6 +123,8 @@ export interface FileRoutesById {
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/rpc/$': typeof ApiRpcSplatRoute
   '/_authenicated/endpoints/': typeof AuthenicatedEndpointsIndexRoute
+  '/_authenicated/endpoints/$endpointId/': typeof AuthenicatedEndpointsEndpointIdIndexRoute
+  '/_authenicated/endpoints/$endpointId/deliveries/$deliveryId': typeof AuthenicatedEndpointsEndpointIdDeliveriesDeliveryIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -118,6 +138,8 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/api/rpc/$'
     | '/endpoints/'
+    | '/endpoints/$endpointId/'
+    | '/endpoints/$endpointId/deliveries/$deliveryId'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -129,6 +151,8 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/api/rpc/$'
     | '/endpoints'
+    | '/endpoints/$endpointId'
+    | '/endpoints/$endpointId/deliveries/$deliveryId'
   id:
     | '__root__'
     | '/'
@@ -141,6 +165,8 @@ export interface FileRouteTypes {
     | '/api/auth/$'
     | '/api/rpc/$'
     | '/_authenicated/endpoints/'
+    | '/_authenicated/endpoints/$endpointId/'
+    | '/_authenicated/endpoints/$endpointId/deliveries/$deliveryId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -227,15 +253,35 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiRpcSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/_authenicated/endpoints/$endpointId/': {
+      id: '/_authenicated/endpoints/$endpointId/'
+      path: '/endpoints/$endpointId'
+      fullPath: '/endpoints/$endpointId/'
+      preLoaderRoute: typeof AuthenicatedEndpointsEndpointIdIndexRouteImport
+      parentRoute: typeof AuthenicatedRouteRoute
+    }
+    '/_authenicated/endpoints/$endpointId/deliveries/$deliveryId': {
+      id: '/_authenicated/endpoints/$endpointId/deliveries/$deliveryId'
+      path: '/endpoints/$endpointId/deliveries/$deliveryId'
+      fullPath: '/endpoints/$endpointId/deliveries/$deliveryId'
+      preLoaderRoute: typeof AuthenicatedEndpointsEndpointIdDeliveriesDeliveryIdRouteImport
+      parentRoute: typeof AuthenicatedRouteRoute
+    }
   }
 }
 
 interface AuthenicatedRouteRouteChildren {
   AuthenicatedEndpointsIndexRoute: typeof AuthenicatedEndpointsIndexRoute
+  AuthenicatedEndpointsEndpointIdIndexRoute: typeof AuthenicatedEndpointsEndpointIdIndexRoute
+  AuthenicatedEndpointsEndpointIdDeliveriesDeliveryIdRoute: typeof AuthenicatedEndpointsEndpointIdDeliveriesDeliveryIdRoute
 }
 
 const AuthenicatedRouteRouteChildren: AuthenicatedRouteRouteChildren = {
   AuthenicatedEndpointsIndexRoute: AuthenicatedEndpointsIndexRoute,
+  AuthenicatedEndpointsEndpointIdIndexRoute:
+    AuthenicatedEndpointsEndpointIdIndexRoute,
+  AuthenicatedEndpointsEndpointIdDeliveriesDeliveryIdRoute:
+    AuthenicatedEndpointsEndpointIdDeliveriesDeliveryIdRoute,
 }
 
 const AuthenicatedRouteRouteWithChildren =

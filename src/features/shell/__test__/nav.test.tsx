@@ -3,7 +3,6 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ShellFrame } from "@/features/shell";
-import { EndpointPlaceholder } from "@/features/shell/components/endpoint-placeholder";
 import * as ContextModule from "@/features/shell/context";
 
 const signOut = vi.fn();
@@ -72,16 +71,5 @@ describe("authenticated shell", () => {
     expect(screen.getByRole("link", { name: "Endpoints" })).not.toHaveAttribute(
       "aria-current",
     );
-  });
-
-  it("labels the temporary endpoint route without pretending CRUD is implemented", () => {
-    render(<EndpointPlaceholder />);
-
-    expect(
-      screen.getByRole("heading", { name: "Endpoints" }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText("Endpoint management is being prepared."),
-    ).toBeInTheDocument();
   });
 });

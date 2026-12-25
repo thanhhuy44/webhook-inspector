@@ -197,7 +197,15 @@ Legend: `[ ]` todo, `[~]` in progress, `[x]` done (Gate passed + evidence record
 - **Deliverable:** endpoints list + create modal + link to detail; detail with copyable ingest URL, masked secret reveal/copy, rotate active toggle, edit/delete, deliveries table with URL filters (`signatureStatus`, `forwardStatus`, `page`) and 2s polling; delivery detail with Body (pretty JSON/raw/binary note + copy), Headers table, Attempts timeline (status/HTTP/duration/error/snippet), Replay button disabled when no forwardUrl; 2s polling while attempts pending/running.
 - **Steps:** [ ] failing component tests (filters, secret reveal, body tabs, attempts timeline, replay disabled/enabled) → [ ] FAIL → [ ] implement → [ ] `bun run lint && bun run test && bun run typecheck` PASS → [ ] commit `feat(ui): endpoints, deliveries and replay controls`
 - **Gate:** context-mocked tests cover loading/empty/error/loaded + interactions; secret masked by default.
-- **Evidence:** <!-- paste real outputs -->
+- **Evidence (P0 progress only; task remains open for deferred filters, rotates, edit/delete and full polling tests):**
+  - Implemented endpoint list/create and endpoint detail with ingest URL copy, masked secret reveal/copy, embedded paginated deliveries table, and delivery detail with summary cards, Body/Headers/Attempts tabs, replay action and disabled explanation. Added polling intervals (2s for deliveries; 2s while attempts are pending/running).
+  - Added shadcn Base UI primitives `dialog`, `tabs`, `textarea`, `skeleton`; added shared `CopyButton` and status badges. No dependency additions were required.
+  - Component tests use context spies/repositories in `src/features/endpoint/__test__/` and `src/features/delivery/__test__/` plus shared/lib tests; cover loading/error/empty/loaded states, validation, clipboard/reveal behavior, replay enabled/disabled/pending, tabs, headers/body/attempts rendering and pagination handlers.
+  - Full Gate evidence: `bun run lint && bun run typecheck && bun run test` exited 0 with `34 passed` files and `160 passed` tests; production `bun run build` succeeded.
+  - Production Chromium smoke passed: register → create endpoint → reveal secret → signed POST returned 202 → Valid delivery visible via polling → detail Body/Headers/Attempts/Replay disabled hint verified. No horizontal overflow at 1440px or 375px; screenshots captured under ignored `.superpowers/sdd/TASK/` scratch.
+  - Temporary smoke users/endpoints/deliveries cleaned from local DB. `src/db/index.ts` now keeps isomorphic UI-test imports inert without exposing server env to the browser.
+  - Still deferred to P1/P2: endpoint edit/active toggle/rotate/delete UI + API, delivery list filters (`signatureStatus`/`forwardStatus`/`q`) UI+API, curl empty-state hint, full polling/e2e assertions. No task checkbox ticked.
+- **Evidence:**
 
 ---
 
