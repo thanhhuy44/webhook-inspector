@@ -182,7 +182,13 @@ Legend: `[ ]` todo, `[~]` in progress, `[x]` done (Gate passed + evidence record
 - **Deliverable:** `endpoint.list/get/create/update/rotateSecret/delete`; `delivery.list({endpointId,page,limit,signatureStatus?,forwardStatus?,q?})` with derived latest-attempt status; `delivery.get` (bodyText or bodyBase64 when binary, headers, attempts); `delivery.replay({deliveryId})` requiring active endpoint + `forwardUrl` (else `409 endpoint_unavailable` / `400 forward_url_missing`), creating new attempt chain `trigger replay`, `retryCount 0`, next attemptNumber + queued job; workspace isolation 404; secret returned only in own `endpoint.get/create/update/rotateSecret`.
 - **Steps:** [ ] failing integration tests (CRUD, rotate, derived filter, pagination, replay numbering, cross-workspace 404) → [ ] FAIL → [ ] implement → [ ] PASS → [ ] commit `feat(api): endpoints, deliveries and replay`
 - **Gate:** replay works while prior chain is retrying; numbering monotonic and unique.
-- **Evidence:** <!-- paste real outputs -->
+- **Evidence (P0 progress only; task remains open for deferred update/rotate/delete/filter/isolation tests):**
+  - RED: both router suites failed because `router.endpoint` was undefined.
+  - GREEN: `bun run test src/orpc/router/__test__/endpoint.test.ts src/orpc/router/__test__/delivery.test.ts` reported `11 passed` tests using real PostgreSQL 16 and real Better Auth session cookies through `createRouterClient`.
+  - Covers endpoint create/list/get happy paths, validation of name/forward URL, secret-free list rows, paginated delivery listing ordered by `receivedAt desc, id desc` with latest-attempt derived forward status and HTTP status, delivery detail text/binary bodies and ordered attempts, endpoint summary without secret, and replay creating fresh `replay` attempts numbered 2 then 3 with queued jobs.
+  - `bun run lint && bun run typecheck && bun run test` exited 0: `17 passed` files, `103 passed` tests.
+  - P0-only API: `endpoint.update/rotateSecret/delete`, delivery `signatureStatus/forwardStatus/q` filters, cross-workspace isolation error tests, and "replay while previous chain retrying" coverage remain deferred to P1/P2. Workspace scoping is implemented in queries from the start; secret is omitted from list/delivery responses.
+- **Evidence:**
 
 ### [ ] TASK-1.6 — Endpoints, deliveries and attempts UI
 
