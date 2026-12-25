@@ -284,9 +284,13 @@ Measured on 2026-12-25 on local Linux with Bun 1.4.5, Node 26.13.1, and PostgreS
 - `bun run lint`, `bun run typecheck`, and `bun run build`: exit 0.
 - Docker image `webhook-inspector:verify`: built successfully, migrations ran,
   container `/healthz` returned `{"ok":true}` and `/` returned HTTP 200.
-- Live verification: `GET https://webhook-inspector.filixer.uk/healthz` and the
-  signed curl example were verified after deployment; see the Live demo section
-  and TASK-2.3 evidence for the recorded outputs.
+- Live verification: `GET https://webhook-inspector.filixer.uk/healthz` returned
+  HTTP 200 `{"ok":true}`. The signed curl example (both the OpenSSL/xxd form and
+  the Node HMAC form) returned `202` and stored `valid` deliveries. The demo
+  login opened the seeded `502 → 200` retry chain, and clicking Replay produced a
+  new `Replay` attempt that succeeded with HTTP 200 against
+  `https://webhook-inspector.filixer.uk/demo/receiver` while
+  `ALLOW_PRIVATE_FORWARD=false`.
 
 ## Deployment
 
@@ -328,7 +332,10 @@ Live instance details:
   the worker is in-process and not horizontally scaled in this MVP.
 - Seed once after the first successful deployment by running `bun run db:seed`
   in the application container (Coolify terminal/exec). The seed is idempotent
-  and skips if the demo workspace already exists.
+  and skips if the demo workspace already exists. On a brand-new database,
+  Coolify skips the pre-deployment command during the first deployment when no
+  old container exists, so run `bun run db:migrate` once in the new container
+  before seeding as well; later deployments run migrations automatically.
 
 No automatic delivery retention/cleanup is implemented; deliveries stay until
 their endpoint is deleted.
