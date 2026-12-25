@@ -58,7 +58,7 @@ Bổ sung `1.3` full error matrix + unbounded-body protection + binary preservat
 | ----- | ---------------------------------------------------- | ------- | ------ |
 | 0     | Foundation, workspace, shell                         | 0.1–0.3 | 3/3    |
 | 1     | Schema, ingest, signature, forwarder/worker, API, UI | 1.1–1.6 | 2/6    |
-| 2     | Demo receiver, seed, e2e, deploy, README             | 2.1–2.3 | 0/3    |
+| 2     | Demo receiver, seed, e2e, deploy, README             | 2.1–2.3 | 1/3    |
 
 Legend: `[ ]` todo, `[~]` in progress, `[x]` done (Gate passed + evidence recorded).
 
@@ -211,14 +211,20 @@ Legend: `[ ]` todo, `[~]` in progress, `[x]` done (Gate passed + evidence record
 
 ## Phase 2 — Demo, e2e, deploy, README
 
-### [ ] TASK-2.1 — Demo receiver route and seed data
+### [x] TASK-2.1 — Demo receiver route and seed data
 
 - **Depends:** 1.6 · **Spec:** AGENTS.md §9, §12
 - **Files:** Create `src/routes/demo/receiver.ts`, `src/db/seed.ts`, `src/db/__test__/seed.test.ts`.
 - **Deliverable:** public `POST/GET /demo/receiver` returning `200 { ok:true, method, receivedAt, contentType, bodySize, body, headerCount }` (no DB writes, demo only); idempotent seed creating demo user/workspace, Endpoint A forwarding to `${APP_URL}/demo/receiver` and Endpoint B without forwardUrl, 12 deliveries (10 on A with 7 valid / 2 invalid / 1 missing signatures; attempts: success 200, `502 → retry 200` chain, permanent 404, others finished 200; no pending jobs), 2 deliveries on B (no attempts); secrets printed once.
-- **Steps:** [ ] failing idempotency/consistency test (no pending jobs, retry chain invariant, valid signature against seeded secret) → [ ] FAIL → [ ] implement → [ ] `bun run db:seed && bun run db:seed && bun run test` PASS → [ ] commit `feat(seed): demo receiver and deliveries`
+- **Steps:** [x] failing idempotency/consistency test (no pending jobs, retry chain invariant, valid signature against seeded secret) → [x] FAIL → [x] implement → [x] `bun run db:seed && bun run db:seed && bun run test` PASS → [x] commit `feat(seed): demo receiver and deliveries` (`c04e3d4`)
 - **Gate:** seed twice creates no duplicates; worker has no queued jobs after seed; all seeded signature verdicts recompute correctly.
-- **Evidence:** <!-- paste real outputs -->
+- **Evidence:**
+  - RED: both new suites exited 1 because the seed and receiver modules did not exist. Receiver suite then ran under node environment so server env validation is never evaluated in jsdom.
+  - GREEN: receiver tests cover GET empty body, POST JSON parsed body, non-JSON text truncated to 2000 chars, exact body size and header count; seed integration tests cover real auth signup/workspace provisioning, verified user, 2 endpoints, 12 deliveries (7 valid/2 invalid/1 missing on Demo endpoint; mixed on No forward target), 11 finished attempts, 502→retry 200 chain, permanent 404, no pending/running attempts and zero jobs.
+  - Signature verdicts for every seeded delivery recompute via `verifySignature(endpoint.secret, body, signatureHeader)`; headers contain matching signature for valid/invalid and omit it for missing. Both endpoint secrets are printed once during first seed only.
+  - Gate run: `bun run db:seed` first created demo data and printed secrets once; second invocation logged `Demo data already exists; seed skipped.` PostgreSQL count check: endpoints 2, deliveries 12, attempts 11, queued_jobs 0, unfinished_attempts 0.
+  - Full suite after implementation: `bun run test` exited 0 with `36 passed` files and `164 passed` tests; lint/typecheck passed; production build succeeded. Live production route check returned 200 JSON for GET and POST `/demo/receiver` with parsed body and metadata.
+  - `src/lib/http/bounded-body.ts` extracted shared streamed body cap for ingest and demo receiver. CLI entry guard prevents seeding on module import.
 
 ### [ ] TASK-2.2 — Playwright e2e for the 3 critical flows
 

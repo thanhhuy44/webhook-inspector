@@ -1,72 +1,16 @@
 import { eq } from "drizzle-orm";
-import { Buffer } from "node:buffer";
 
 import { db } from "@/db";
 import { deliveries, endpoints, forwardAttempts, jobs } from "@/db/schema";
 import { env } from "@/env";
+import { cancelBody, readBoundedBody } from "@/lib/http/bounded-body";
 import { verifySignature } from "@/lib/webhooks/signature";
-
-type BoundedBody =
-  { ok: true; bytes: Buffer } | { ok: false; maxBytes: number };
 
 const errorResponse = (
   status: number,
   code: string,
   message: string,
 ): Response => Response.json({ error: { code, message } }, { status });
-
-const cancelBody = async (request: Request): Promise<void> => {
-  try {
-    await request.body?.cancel();
-  } catch {
-    // The body may already be closed or unusable; the error response is final.
-  }
-};
-
-const readBoundedBody = async (
-  request: Request,
-  maxBytes: number,
-): Promise<BoundedBody> => {
-  const declaredLength = request.headers.get("content-length");
-  if (
-    declaredLength !== null &&
-    /^\d+$/.test(declaredLength) &&
-    Number(declaredLength) > maxBytes
-  ) {
-    await cancelBody(request);
-    return { ok: false, maxBytes };
-  }
-
-  if (!request.body) {
-    return { ok: true, bytes: Buffer.alloc(0) };
-  }
-
-  const reader = request.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let totalBytes = 0;
-  let tooLarge = false;
-  try {
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) {
-        break;
-      }
-      totalBytes += value.byteLength;
-      if (totalBytes > maxBytes) {
-        tooLarge = true;
-        await reader.cancel();
-        break;
-      }
-      chunks.push(value);
-    }
-  } finally {
-    reader.releaseLock();
-  }
-
-  return tooLarge
-    ? { ok: false, maxBytes }
-    : { ok: true, bytes: Buffer.concat(chunks, totalBytes) };
-};
 
 const decodeUtf8 = (
   bytes: Uint8Array,
