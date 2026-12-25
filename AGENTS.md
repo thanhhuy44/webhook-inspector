@@ -85,25 +85,25 @@ Other calls: raw body stored as `bytea` to forward exactly and verify HMAC on or
 
 Follow the Authority & workflow and Template conventions sections above, plus `.opencode/rules/*`. Postgres 16. No Redis, no queue library, no new runtime dependency beyond template (Plain `fetch` for forwarding). Add `@playwright/test` dev dependency only.
 
-| Variable | Required | Default | Notes |
-| --- | --- | --- | --- |
-| `DATABASE_URL` | yes | — | Postgres 16 |
-| `BETTER_AUTH_SECRET` | yes | — | better-auth |
-| `BETTER_AUTH_URL` | yes | `http://localhost:3000` | public origin |
-| `APP_URL` | no | `BETTER_AUTH_URL` | used by seed for demo forward URL |
-| `PORT` | no | `3000` | Nitro server |
-| `WORKER_POLL_MS` | no | `1000` | worker poll interval |
-| `FORWARD_TIMEOUT_MS` | no | `5000` | per outbound attempt |
-| `RETRY_BASE_DELAY_MS` | no | `5000` | backoff base |
-| `RETRY_MULTIPLIER` | no | `4` | delay = base * multiplier^retryCount |
-| `RETRY_MAX_ATTEMPTS` | no | `5` | attempts per chain (initial/replay counts as #1) |
-| `ALLOW_PRIVATE_FORWARD` | no | `false` | local dev/tests only; SSRF guard bypass |
-| `MAX_BODY_BYTES` | no | `1048576` | 1 MB ingest cap |
-| `STALE_JOB_MS` | no | `60000` | reclaim running jobs older than this |
-| `SEED_DEMO_EMAIL` | no | `demo@webhook-inspector.local` | seed script |
-| `SEED_DEMO_PASSWORD` | no | `demo-password-2027` | seed script; override/document |
+| Variable                | Required | Default                        | Notes                                            |
+| ----------------------- | -------- | ------------------------------ | ------------------------------------------------ |
+| `DATABASE_URL`          | yes      | —                              | Postgres 16                                      |
+| `BETTER_AUTH_SECRET`    | yes      | —                              | better-auth                                      |
+| `BETTER_AUTH_URL`       | yes      | `http://localhost:3000`        | public origin                                    |
+| `APP_URL`               | no       | `BETTER_AUTH_URL`              | used by seed for demo forward URL                |
+| `PORT`                  | no       | `3000`                         | Nitro server                                     |
+| `WORKER_POLL_MS`        | no       | `1000`                         | worker poll interval                             |
+| `FORWARD_TIMEOUT_MS`    | no       | `5000`                         | per outbound attempt                             |
+| `RETRY_BASE_DELAY_MS`   | no       | `5000`                         | backoff base                                     |
+| `RETRY_MULTIPLIER`      | no       | `4`                            | delay = base * multiplier^retryCount             |
+| `RETRY_MAX_ATTEMPTS`    | no       | `5`                            | attempts per chain (initial/replay counts as #1) |
+| `ALLOW_PRIVATE_FORWARD` | no       | `false`                        | local dev/tests only; SSRF guard bypass          |
+| `MAX_BODY_BYTES`        | no       | `1048576`                      | 1 MB ingest cap                                  |
+| `STALE_JOB_MS`          | no       | `60000`                        | reclaim running jobs older than this             |
+| `SEED_DEMO_EMAIL`       | no       | `demo@webhook-inspector.local` | seed script                                      |
+| `SEED_DEMO_PASSWORD`    | no       | `demo-password-2027`           | seed script; override/document                   |
 
-Limits: body 1 MB (`413 payload_too_large`); total header bytes 32 KB (`431 headers_too_large`); endpoint name ≤ 120; forwardUrl ≤ 2048 and must parse as `http:`/`https:`; secret 47 chars (`whsec_` + 43); slug 24 chars `[A-Za-z0-9]`; page size default 20 max 100.
+Limits: body 1 MB (`413 payload_too_large`); total header bytes 32 KB (`431 headers_too_large`); endpoint name ≤ 120; forwardUrl ≤ 2048 and must parse as `http:`/`https:`; secret 49 chars (`whsec_` + 43); slug 24 chars `[A-Za-z0-9]`; page size default 20 max 100.
 
 ## 6. Data model (Drizzle, Postgres 16)
 
@@ -137,6 +137,7 @@ Header object: lowercased names; arrays joined with `", "`; values as received. 
 ## 8. Worker & forwarding rules
 
 Worker is started by a Nitro plugin on server boot (also export `startForwardWorker()` and `runForwardOnce()` for tests; do not start in unit tests). Every `WORKER_POLL_MS`:
+
 1. Reclaim stale: jobs `running` with `locked_at < now() - STALE_JOB_MS` → set `queued`, `locked_at = null`.
 2. Claim up to 5: `UPDATE jobs SET status='running', locked_at=now(), updated_at=now() WHERE id IN (SELECT id FROM jobs WHERE status='queued' AND run_at <= now() ORDER BY run_at FOR UPDATE SKIP LOCKED LIMIT 5) RETURNING *`.
 3. For each claimed job, load attempt, delivery, endpoint. If any missing → mark job `done` (cascade cleanup).
@@ -148,7 +149,7 @@ Worker is started by a Nitro plugin on server boot (also export `startForwardWor
    - `X-Webhook-Attempt: <attemptNumber>`
    - `X-Webhook-Replay: true` when the chain started with `trigger = replay`, else `false`
    - `User-Agent: webhook-inspector/1.0`
-   Keep original `X-Webhook-Signature` and `Content-Type` as received.
+     Keep original `X-Webhook-Signature` and `Content-Type` as received.
 8. `fetch(forwardUrl, { method: "POST", headers, body: delivery.body, redirect: "manual", signal: AbortSignal.timeout(FORWARD_TIMEOUT_MS) })`. Read response text up to 512 chars for snippet (safely, cap read); measure `durationMs`.
 9. Outcome:
    - `2xx` → attempt `succeeded` (responseStatus, snippet, durationMs, finishedAt), job `done`, lastError null.
@@ -186,6 +187,7 @@ Keep secret only in `endpoint.get`/`create`/`update`/`rotateSecret` responses (s
 Public: `/` pitch + sign in; `/login`, `/register`; `/hooks/{slug}` ingest route (server route, not UI); `/demo/receiver` server route.
 
 Authenticated under `/_authenicated` (personal workspace):
+
 - `endpoints` — index/list: table or cards with name, ingest URL + copy, forward URL (or "Not forwarding"), active badge, delivery count, created, actions (open). "New endpoint" modal: name, optional forwardUrl (validate URL client + server); create success navigates to detail with toast. Empty state with CTA.
 - `endpoints/$endpointId` — header: name, active toggle (switch), ingest URL copy field, secret field masked `••••••••` with reveal/copy, rotate secret confirm, edit modal (name/forwardUrl), delete confirm (type name or simple confirm modal; states cascade warning). Deliveries table below: URL filters `page`, `limit`, `signatureStatus`, `forwardStatus`; rows show received time, signature badge (green valid / red invalid / gray missing), forward status badge (with latest HTTP code), body size, link; auto-refresh every 2s while on page (pause when tab hidden via TanStack Query default refetch behavior). Empty state shows copyable `curl -X POST <origin>/hooks/<slug> -H 'X-Webhook-Signature: sha256=<computed>' -d '{"hello":"world"}'` hint (compute example signature server-side? Simpler: show curl without signature and note signing formula; or compute a sample `sha256=…` for literal body using current secret server-side in loader for copy — nice touch; keep as optional detail). At minimum show the unsigned curl example.
 - `endpoints/$endpointId/deliveries/$deliveryId` (or `deliveries/$deliveryId`) — summary cards: signature badge, forward latest status, received time, method, size, content type. Actions: Replay button (disabled with tooltip if no forwardUrl/inactive), back link. Tabs: **Body** (if JSON pretty-printed with 2 spaces and copy button; else monospace text preserving whitespace; binary → base64 note), **Headers** (two-column table), **Attempts** (timeline/list: attempt #, trigger badge, status badge, HTTP status, duration ms, error, started/finished, response snippet collapsible). Polls 2s while any attempt pending/running.
@@ -194,10 +196,11 @@ Authenticated under `/_authenicated` (personal workspace):
 ## 12. Seed data (`bun run db:seed`)
 
 Idempotent: skip if demo user/workspace exists. Otherwise:
+
 - Demo user (verified), workspace.
 - Endpoint A `Demo endpoint` with `forwardUrl = ${APP_URL}/demo/receiver`, active; Endpoint B `No forward target` with `forwardUrl = null`, active. Secrets generated and printed to stdout once (not committed).
 - Deliveries for A (10): timestamps spread over last 24h; JSON bodies e.g. `{"event":"order.created","id":"ord_1001",...}` and one non-JSON text body; signature verdicts: 7 valid, 2 invalid (wrong hex), 1 missing; headers include `content-type`, `user-agent`, `x-webhook-signature` (except missing), plus varied custom headers.
-  - Attempts (pre-seeded, finished): 
+  - Attempts (pre-seeded, finished):
     - delivery 1: attempt #1 succeeded 200 (duration 42ms, snippet `{"ok":true...}`).
     - delivery 2: chain `initial` 502 (failed) → attempt #2 `retry` succeeded 200 (shows retry chain).
     - delivery 3: attempt #1 failed 404 permanent.

@@ -15,6 +15,13 @@
       "when": 1798172831739,
       "tag": "0001_calm_romulus",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798174079810,
+      "tag": "0002_luxuriant_ghost_rider",
+      "breakpoints": true
     }
   ]
 }

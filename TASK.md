@@ -57,7 +57,7 @@ Bổ sung `1.3` full error matrix + unbounded-body protection + binary preservat
 | Phase | Theme                                                | Tasks   | Status |
 | ----- | ---------------------------------------------------- | ------- | ------ |
 | 0     | Foundation, workspace, shell                         | 0.1–0.3 | 3/3    |
-| 1     | Schema, ingest, signature, forwarder/worker, API, UI | 1.1–1.6 | 0/6    |
+| 1     | Schema, ingest, signature, forwarder/worker, API, UI | 1.1–1.6 | 1/6    |
 | 2     | Demo receiver, seed, e2e, deploy, README             | 2.1–2.3 | 0/3    |
 
 Legend: `[ ]` todo, `[~]` in progress, `[x]` done (Gate passed + evidence recorded).
@@ -102,7 +102,7 @@ Legend: `[ ]` todo, `[~]` in progress, `[x]` done (Gate passed + evidence record
 - **Depends:** 0.2 · **Spec:** AGENTS.md §11
 - **Files:** Modify `src/routes/_authenicated/route.tsx` (nav: Endpoints, user/logout), `src/routes/index.tsx` (landing pitch + sign in). Create `src/features/shell/__test__/nav.test.tsx`.
 - **Deliverable:** responsive shell with active nav link and outlet; no workspace switcher.
-- **Steps:** [x] failing nav test → [x] FAIL → [x] implement → [x] `bun run lint && bun run test && bun run typecheck` PASS → [ ] commit `feat(ui): app shell and navigation`
+- **Steps:** [x] failing nav test → [x] FAIL → [x] implement → [x] `bun run lint && bun run test && bun run typecheck` PASS → [x] commit `feat(ui): app shell and navigation` (`929a58d`)
 - **Gate:** nav test passes; no team/switcher UI.
 - **Evidence:**
   - RED: `bun run test src/features/shell/__test__/nav.test.tsx` exited 1 because the shell module did not exist. GREEN: `1 passed` file, `5 passed` tests covering context-driven navigation, current user, sign-out interaction/pending state, inactive link, and the placeholder.
@@ -116,14 +116,20 @@ Legend: `[ ]` todo, `[~]` in progress, `[x]` done (Gate passed + evidence record
 
 ## Phase 1 — Ingest, verify, forward, replay
 
-### [ ] TASK-1.1 — Domain schema + endpoint slug/secret helpers
+### [x] TASK-1.1 — Domain schema + endpoint slug/secret helpers
 
 - **Depends:** 0.2 · **Spec:** AGENTS.md §6
 - **Files:** Create `src/db/schema/endpoint.ts`, `delivery.ts`, `forward-attempt.ts`, `job.ts`, `src/lib/endpoints/ids.ts`, `src/lib/endpoints/__test__/ids.test.ts`; modify `src/db/schema/index.ts`, `relations.ts`; generate migration.
 - **Deliverable:** `endpoints` (slug 24 base62 unique, `secret` `whsec_`+32 bytes base64url, `forwardUrl` nullable, `active`), `deliveries` (`body bytea`, `bodyText`, `isBinary`, `headers` jsonb, `signatureStatus`, `signatureHeader`, `bodySize`), `forward_attempts` (attemptNumber unique per delivery, `retryCount`, `trigger`, `status`, responseStatus/Snippet/error/durationMs), `jobs` (attemptId unique, status, runAt, lockedAt, lastError); indexes and enums per §6; helpers `generateSlug`, `generateSecret`, `rotateSecret`, `nextAttemptNumber`.
-- **Steps:** [ ] failing id/schema tests → [ ] FAIL → [ ] implement + migration → [ ] `bun run db:generate && bun run db:migrate && bun run test` PASS → [ ] commit `feat(db): endpoints, deliveries, attempts and jobs`
+- **Steps:** [x] failing id/schema tests → [x] FAIL → [x] implement + migration → [x] `bun run db:generate && bun run db:migrate && bun run test` PASS → [ ] commit `feat(db): endpoints, deliveries, attempts and jobs`
 - **Gate:** migration applies; indexes/unique constraints verified; no secret leakage in helper logs.
-- **Evidence:** <!-- paste real outputs -->
+- **Evidence:**
+  - User approved correcting the signing-secret length typo to 49; the format remains `whsec_` plus 32 random bytes encoded as 43 base64url characters. `AGENTS.md` now reflects that decision.
+  - RED: both new suites exited 1 because the ID helper and endpoint schema did not exist.
+  - Migration `0002_luxuriant_ghost_rider.sql` applied successfully to the app and test PostgreSQL 16 databases. All four domain tables, enums, cascading FKs, composite indexes, unique slugs, delivery/attempt numbers, and job/attempt uniqueness are present.
+  - Real-DB tests round-tripped bytes `00 ff c3 28 0a` through `bytea` without re-encoding, checked cascade deletion and rejected duplicate slugs/attempt numbers/jobs. Index assertions check the required column order, allowing Drizzle's explicit `NULLS LAST`.
+  - Gate plus lint/typecheck: `bun run db:generate && bun run db:migrate && bun run lint && bun run typecheck && bun run test` exited 0; `11 passed` files, `55 passed` tests. Generation reported no remaining schema changes.
+  - ID tests cover base62 slug format, decoded 32-byte secrets, rotation, numbering bounds, and no console logging.
 
 ### [ ] TASK-1.2 — HMAC signature verification helpers
 
