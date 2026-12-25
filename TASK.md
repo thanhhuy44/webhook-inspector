@@ -56,7 +56,7 @@ Bổ sung `1.3` full error matrix + unbounded-body protection + binary preservat
 
 | Phase | Theme                                                | Tasks   | Status |
 | ----- | ---------------------------------------------------- | ------- | ------ |
-| 0     | Foundation, workspace, shell                         | 0.1–0.3 | 1/3    |
+| 0     | Foundation, workspace, shell                         | 0.1–0.3 | 2/3    |
 | 1     | Schema, ingest, signature, forwarder/worker, API, UI | 1.1–1.6 | 0/6    |
 | 2     | Demo receiver, seed, e2e, deploy, README             | 2.1–2.3 | 0/3    |
 
@@ -71,7 +71,7 @@ Legend: `[ ]` todo, `[~]` in progress, `[x]` done (Gate passed + evidence record
 - **Depends:** none · **Spec:** AGENTS.md §5, §14
 - **Files:** Modify `package.json` (name `webhook-inspector`, add `typecheck`: `tsc --noEmit`, `db:seed`: `bun src/db/seed.ts`, `test:e2e`: `playwright test`), `src/env.ts`, `.env.example`, `src/routes/index.tsx` (short pitch page). Create `.github/workflows/ci.yml` (postgres:16 service), `src/routes/healthz.ts`, `src/lib/health/__test__/health.test.ts`, `playwright.config.ts` (add `@playwright/test` dev dep). Delete `src/features/todo/`, `src/routes/_authenicated/todos/index.tsx`, `src/orpc/router/todo.ts`, `src/orpc/router/__test__/todo.test.ts`, `src/db/schema/todo.ts`; clean todo exports; delete `drizzle/*` and regenerate clean baseline migration.
 - **Deliverable:** env validation for `APP_URL`, `WORKER_POLL_MS`, `FORWARD_TIMEOUT_MS`, `RETRY_*`, `ALLOW_PRIVATE_FORWARD`, `MAX_BODY_BYTES`, `STALE_JOB_MS`, `SEED_DEMO_*`; `/healthz` → 200 `{ ok: true }` after `SELECT 1`; CI frozen install/lint/typecheck/test/build; no demo todo.
-- **Steps:** [x] failing health test → [x] FAIL → [x] implement + cleanup + CI → [x] `bun run lint && bun run typecheck && bun run test && bun run build` PASS → [ ] commit `chore: foundation, healthz and CI`
+- **Steps:** [x] failing health test → [x] FAIL → [x] implement + cleanup + CI → [x] `bun run lint && bun run typecheck && bun run test && bun run build` PASS → [x] commit `chore: foundation, healthz and CI` (`00d3443`)
 - **Gate:** 4 commands exit 0; `/healthz` ok on local Postgres.
 - **Evidence:**
   - RED: `bun run test src/lib/health/__test__/health.test.ts` exited 1: health module did not exist. After implementation, both health tests passed. Environment and context-mocked landing tests also ran RED → GREEN.
@@ -82,14 +82,20 @@ Legend: `[ ]` todo, `[~]` in progress, `[x]` done (Gate passed + evidence record
   - Additional formatting check remains non-green for pre-existing formatting in `AGENTS.md`, `opencode.jsonc`, and `TASK.md`; generated files are excluded rather than hand-edited.
   - Cleanup note: removed the empty authenticated layout after its last Todo child was removed (otherwise route generation conflicts with `/`). TASK-0.3 must restore the guard with Endpoints navigation. `.env.example` was updated locally but is intentionally not committed, following the explicit no-`.env*`-commits constraint.
 
-### [ ] TASK-0.2 — Workspace schema and signup provisioning
+### [x] TASK-0.2 — Workspace schema and signup provisioning
 
 - **Depends:** 0.1 · **Spec:** AGENTS.md §6
 - **Files:** Create `src/db/schema/workspace.ts`, `src/lib/workspaces.ts`, `src/db/schema/__test__/workspace.test.ts`; modify `src/db/schema/index.ts`, `relations.ts`, `src/lib/auth/index.ts`; generate migration.
 - **Deliverable:** `workspaces(id, ownerUserId unique FK, name, createdAt)` + `getOrCreateWorkspace(userId)` via better-auth signup hook (verify hooks API); all later tables scoped by `workspaceId`.
-- **Steps:** [ ] failing integration test (signup creates workspace, helper idempotent) → [ ] FAIL → [ ] implement + migration → [ ] PASS → [ ] commit `feat(db): workspace isolation`
+- **Steps:** [x] failing integration test (signup creates workspace, helper idempotent) → [x] FAIL → [x] implement + migration → [x] PASS → [ ] commit `feat(db): workspace isolation`
 - **Gate:** migration clean; signup hook tested against real DB.
-- **Evidence:** <!-- paste real outputs -->
+- **Evidence:**
+  - RED: `bun run test src/db/schema/__test__/workspace.test.ts` exited 1 because the workspace module did not exist.
+  - Migration `0001_calm_romulus.sql` adds a UUID workspace with unique owner FK, `ON DELETE cascade`, and `timestamp with time zone`. `bun run db:migrate` passed on both the local app and dedicated test databases.
+  - GREEN: workspace integration test reported `1 passed` file and `4 passed` tests using real PostgreSQL 16 and `auth.api.signUpEmail`: signup provisioning, repeated calls, eight concurrent provisioning calls, and owner-delete cascade.
+  - `bun run lint && bun run typecheck && bun run test` exited 0: `8 passed` files, `31 passed` tests.
+  - Hook verified against installed Better Auth 1.7.16 declarations/implementation; Context7 served official 1.7.15 documentation. The helper uses the display name `Personal workspace`; no workspace-switching feature is added.
+  - Test resets refuse a database whose URL differs from `TEST_DATABASE_URL` or whose name does not end in `_test`; test files run serially.
 
 ### [ ] TASK-0.3 — App shell and navigation
 
