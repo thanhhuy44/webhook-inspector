@@ -57,7 +57,7 @@ Bổ sung `1.3` full error matrix + unbounded-body protection + binary preservat
 | Phase | Theme                                                | Tasks   | Status |
 | ----- | ---------------------------------------------------- | ------- | ------ |
 | 0     | Foundation, workspace, shell                         | 0.1–0.3 | 3/3    |
-| 1     | Schema, ingest, signature, forwarder/worker, API, UI | 1.1–1.6 | 4/6    |
+| 1     | Schema, ingest, signature, forwarder/worker, API, UI | 1.1–1.6 | 5/6    |
 | 2     | Demo receiver, seed, e2e, deploy, README             | 2.1–2.3 | 1/3    |
 
 Legend: `[ ]` todo, `[~]` in progress, `[x]` done (Gate passed + evidence recorded).
@@ -145,12 +145,12 @@ Legend: `[ ]` todo, `[~]` in progress, `[x]` done (Gate passed + evidence record
   - Tests cover valid/invalid/missing, uppercase hex/prefix, malformed/truncated/oversized headers and trailing newlines, binary re-encoding rejection, JSON whitespace/line endings, and changed secrets. A spy delegates to the real `timingSafeEqual` and checks both arguments are 32 bytes.
   - `bun run lint && bun run typecheck && bun run test` exited 0: `12 passed` files, `75 passed` tests.
 
-### [ ] TASK-1.3 — Public ingest route POST /hooks/{slug}
+### [x] TASK-1.3 — Public ingest route POST /hooks/{slug}
 
 - **Depends:** 1.2 · **Spec:** AGENTS.md §7
 - **Files:** Create `src/routes/hooks/$slug.ts` (TanStack Start server route reading raw body with bounded buffer — verify h3/Nitro API), `src/lib/ingest/handler.ts`, `src/lib/ingest/__test__/handler.test.ts`.
 - **Deliverable:** resolve endpoint by slug (404 `endpoint_not_found`), inactive 410 `endpoint_disabled`, non-POST 405 + `Allow: POST`, body >1MB 413 `payload_too_large`, headers >32KB 431 `headers_too_large`, any content type; lowercased headers joined with `", "`, exact `bytea` body + UTF-8 `bodyText`/`isBinary`, signature verdict stored; if `forwardUrl` non-null insert attempt #1 `initial` + queued job in same transaction; return `202 { id }`; never await outbound fetch in handler.
-- **Steps:** [ ] failing integration tests (all status codes, binary preservation, header normalization, signature verdicts, job creation, global fetch not called during ingest) → [ ] FAIL → [ ] implement → [ ] PASS → [ ] commit `feat(ingest): bounded raw-body webhook capture`
+- **Steps:** [x] failing integration tests (all status codes, binary preservation, header normalization, signature verdicts, job creation, global fetch not called during ingest) → [x] FAIL → [x] implement → [x] PASS → [x] commit `feat(ingest): complete protocol errors and bounded Node reads`
 - **Gate:** every §7 error code asserted; raw bytes preserved for forwarding.
 - **Evidence (P0 progress only; task remains open for deferred P2 errors):**
   - RED: `bun run test src/lib/ingest/__test__/handler.test.ts` exited 1 because the handler module did not exist.
@@ -158,6 +158,14 @@ Legend: `[ ]` todo, `[~]` in progress, `[x]` done (Gate passed + evidence record
   - Installed `srvx` 1.0.8 exposes Node bodies lazily (`dist/adapters/node.mjs:437–449`) from a `ReadableStream`, so the handler limits while consuming chunks and cancels oversized streams (`handler.ts`). Remaining §7 matrix (inactive 410, non-POST 405/Allow, 431 header limit) is deferred to P2 and this task is not ticked.
   - `bun run lint && bun run typecheck && bun run test && bun run build` exited 0: `13 passed` files, `83 passed` tests, production build succeeded.
   - Live production server check on port 3001 with local PostgreSQL 16: a signed `POST /hooks/{slug}` returned `202 {"id":"8603f02a-deb7-4cdc-a465-c628aab214f4"}`; the stored row was `POST`, `valid`, 33 bytes/33 body_size, with the exact JSON text and signature header stored. Temporary check row cleaned up.
+- **Evidence (full protocol completion, 2026-12-25):**
+  - RED: expanded ingest suite reported `10 failed | 11 passed` for missing 405/410/431 branches, PostgreSQL NUL-text rejection, and lost `__proto__` headers. Four additional native-stream tests and both response-close tests also ran RED before their implementation.
+  - Route uses `ANY` to reach the shared method check; GET/HEAD/PUT/PATCH/DELETE/OPTIONS return 405 with `Allow: POST`. Inactive endpoints return 410 without consuming the body. Every §7 error is asserted; exact 1MB body and 32KB header boundaries are accepted. Signature preview is capped at 256 without truncating forwarded headers.
+  - NUL-containing UTF-8 is represented as binary/base64 because PostgreSQL text rejects NUL; original `bytea` and HMAC remain exact. Header normalization uses a prototype-safe dictionary, then a normal-object copy for Drizzle's entity checks.
+  - Real HTTP RED found Node's default 16KB header cap rejected a valid 20KB request before the application. `start` now uses `node --max-http-header-size=65536`, allowing the application to enforce its 32KB limit and JSON error (Node 26 `--help` verified the option/default).
+  - Real HTTP RED also found that cancelling srvx's `Readable.toWeb(IncomingMessage)` reset the shared socket before 413 was delivered. The Node adapter now consumes the native stream with `iterator({ destroyOnReturn: false })`, limits accumulated bytes, and pauses rejected input; error responses use `Connection: close` so the response flushes before transport cleanup. Generic Web streams retain cancellation behavior.
+  - GREEN: `29 passed` focused tests across ingest/native bounded-body/demo receiver. Production HTTP smoke passed six non-POST methods, 20KB headers → 202, 33KB headers → JSON 431, declared and chunked oversized bodies → JSON 413, inactive → JSON 410, and exact signed binary storage. Temporary user/resources cleaned; server stopped.
+  - Gate: `bun run lint && bun run typecheck && bun run test && bun run build` exited 0 with `44 passed` files / `320 passed` tests. Installed TanStack Start handler dispatch/type source verifies `ANY`; installed srvx 1.0.8 `runtime.node.req` and Node 26 stream docs verified the native adapter path (https://nodejs.org/api/stream.html#readableiteratoroptions, accessed 2026-12-25).
 
 ### [ ] TASK-1.4 — Forwarding helpers, SSRF guard, durable retry worker
 

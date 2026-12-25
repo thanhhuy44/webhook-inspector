@@ -70,4 +70,19 @@ describe("demo receiver handler", () => {
       headerCount: 1,
     });
   });
+
+  it("closes an oversized upload only after returning the 413 response", async () => {
+    const response = await handleDemoReceiver(
+      new Request("http://localhost/demo/receiver", {
+        method: "POST",
+        headers: { "content-length": "1048577" },
+        body: "small",
+      }),
+    );
+    expect(response.status).toBe(413);
+    expect(response.headers.get("connection")).toBe("close");
+    expect(await response.json()).toMatchObject({
+      error: { code: "payload_too_large" },
+    });
+  });
 });

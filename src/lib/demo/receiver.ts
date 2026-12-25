@@ -15,7 +15,7 @@ export const handleDemoReceiver = async (
           message: `Demo receiver payload must not exceed ${body.maxBytes} bytes.`,
         },
       },
-      { status: 413 },
+      { status: 413, headers: { Connection: "close" } },
     );
   }
 

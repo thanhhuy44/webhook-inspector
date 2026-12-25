@@ -10,7 +10,11 @@ const errorResponse = (
   status: number,
   code: string,
   message: string,
-): Response => Response.json({ error: { code, message } }, { status });
+): Response =>
+  Response.json(
+    { error: { code, message } },
+    { status, headers: { Connection: "close" } },
+  );
 
 const decodeUtf8 = (
   bytes: Uint8Array,
@@ -18,8 +22,13 @@ const decodeUtf8 = (
   | { bodyText: string; isBinary: false }
   | { bodyText: null; isBinary: true } => {
   try {
+    const bodyText = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    // PostgreSQL text cannot contain NUL; bytea still retains every original byte.
+    if (bodyText.includes("\u0000")) {
+      return { bodyText: null, isBinary: true };
+    }
     return {
-      bodyText: new TextDecoder("utf-8", { fatal: true }).decode(bytes),
+      bodyText,
       isBinary: false,
     };
   } catch {
@@ -28,13 +37,14 @@ const decodeUtf8 = (
 };
 
 const normalizeHeaders = (headers: Headers): Record<string, string> => {
-  const result: Record<string, string> = {};
+  const result = Object.create(null) as Record<string, string>;
   headers.forEach((value: string, name: string): void => {
     const key = name.toLowerCase();
     const previous = result[key];
     result[key] = previous === undefined ? value : `${previous}, ${value}`;
   });
-  return result;
+  // Drizzle's entity checks require a normal object prototype.
+  return { ...result };
 };
 
 export const handleIngest = async (
@@ -56,12 +66,43 @@ export const handleIngest = async (
     );
   }
 
+  if (!endpoint.active) {
+    await cancelBody(request);
+    return errorResponse(
+      410,
+      "endpoint_disabled",
+      "This endpoint is disabled.",
+    );
+  }
+  if (request.method !== "POST") {
+    await cancelBody(request);
+    const response = errorResponse(
+      405,
+      "method_not_allowed",
+      "Only POST requests are accepted at this ingest URL.",
+    );
+    response.headers.set("Allow", "POST");
+    return response;
+  }
+
   const body = await readBoundedBody(request, env.MAX_BODY_BYTES);
   if (!body.ok) {
     return errorResponse(
       413,
       "payload_too_large",
       `Request body must not exceed ${body.maxBytes} bytes.`,
+    );
+  }
+
+  let headerBytes = 0;
+  request.headers.forEach((value: string, name: string): void => {
+    headerBytes += name.length + value.length + 4;
+  });
+  if (headerBytes > 32768) {
+    return errorResponse(
+      431,
+      "headers_too_large",
+      "Total request headers must not exceed 32768 bytes.",
     );
   }
 

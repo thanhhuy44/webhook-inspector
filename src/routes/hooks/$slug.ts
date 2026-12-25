@@ -5,7 +5,8 @@ import { handleIngest } from "@/lib/ingest/handler";
 export const Route = createFileRoute("/hooks/$slug")({
   server: {
     handlers: {
-      POST: async ({ request, params }) => handleIngest(request, params.slug),
+      ANY: async ({ request, params }): Promise<Response> =>
+        handleIngest(request, params.slug),
     },
   },
 });

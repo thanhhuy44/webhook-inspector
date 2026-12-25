@@ -6,7 +6,7 @@
     "dev": "vite dev --port 3000",
     "generate-routes": "tsr generate",
     "build": "vite build",
-    "start": "node .output/server/index.mjs",
+    "start": "node --max-http-header-size=65536 .output/server/index.mjs",
     "preview": "vite preview",
     "lint": "eslint --ignore-pattern \".output/**\"",
     "format": "prettier --write . && eslint --fix",
