@@ -15,6 +15,7 @@ import { Route as HealthzRouteImport } from './routes/healthz'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as RegisterRouteImport } from './routes/register'
 import { Route as ApiSplatRouteImport } from './routes/api.$'
+import { Route as HooksSlugRouteImport } from './routes/hooks/$slug'
 import { Route as AuthenicatedEndpointsIndexRouteImport } from './routes/_authenicated/endpoints/index'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiRpcSplatRouteImport } from './routes/api.rpc.$'
@@ -48,6 +49,11 @@ const ApiSplatRoute = ApiSplatRouteImport.update({
   path: '/api/$',
   getParentRoute: () => rootRouteImport,
 } as any)
+const HooksSlugRoute = HooksSlugRouteImport.update({
+  id: '/hooks/$slug',
+  path: '/hooks/$slug',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AuthenicatedEndpointsIndexRoute =
   AuthenicatedEndpointsIndexRouteImport.update({
     id: '/endpoints/',
@@ -71,6 +77,7 @@ export interface FileRoutesByFullPath {
   '/login': typeof LoginRoute
   '/register': typeof RegisterRoute
   '/api/$': typeof ApiSplatRoute
+  '/hooks/$slug': typeof HooksSlugRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/rpc/$': typeof ApiRpcSplatRoute
   '/endpoints/': typeof AuthenicatedEndpointsIndexRoute
@@ -81,6 +88,7 @@ export interface FileRoutesByTo {
   '/login': typeof LoginRoute
   '/register': typeof RegisterRoute
   '/api/$': typeof ApiSplatRoute
+  '/hooks/$slug': typeof HooksSlugRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/rpc/$': typeof ApiRpcSplatRoute
   '/endpoints': typeof AuthenicatedEndpointsIndexRoute
@@ -93,6 +101,7 @@ export interface FileRoutesById {
   '/login': typeof LoginRoute
   '/register': typeof RegisterRoute
   '/api/$': typeof ApiSplatRoute
+  '/hooks/$slug': typeof HooksSlugRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
   '/api/rpc/$': typeof ApiRpcSplatRoute
   '/_authenicated/endpoints/': typeof AuthenicatedEndpointsIndexRoute
@@ -105,6 +114,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/register'
     | '/api/$'
+    | '/hooks/$slug'
     | '/api/auth/$'
     | '/api/rpc/$'
     | '/endpoints/'
@@ -115,6 +125,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/register'
     | '/api/$'
+    | '/hooks/$slug'
     | '/api/auth/$'
     | '/api/rpc/$'
     | '/endpoints'
@@ -126,6 +137,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/register'
     | '/api/$'
+    | '/hooks/$slug'
     | '/api/auth/$'
     | '/api/rpc/$'
     | '/_authenicated/endpoints/'
@@ -138,6 +150,7 @@ export interface RootRouteChildren {
   LoginRoute: typeof LoginRoute
   RegisterRoute: typeof RegisterRoute
   ApiSplatRoute: typeof ApiSplatRoute
+  HooksSlugRoute: typeof HooksSlugRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiRpcSplatRoute: typeof ApiRpcSplatRoute
 }
@@ -186,6 +199,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/hooks/$slug': {
+      id: '/hooks/$slug'
+      path: '/hooks/$slug'
+      fullPath: '/hooks/$slug'
+      preLoaderRoute: typeof HooksSlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/_authenicated/endpoints/': {
       id: '/_authenicated/endpoints/'
       path: '/endpoints'
@@ -228,6 +248,7 @@ const rootRouteChildren: RootRouteChildren = {
   LoginRoute: LoginRoute,
   RegisterRoute: RegisterRoute,
   ApiSplatRoute: ApiSplatRoute,
+  HooksSlugRoute: HooksSlugRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiRpcSplatRoute: ApiRpcSplatRoute,
 }

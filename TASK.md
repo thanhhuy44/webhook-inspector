@@ -136,7 +136,7 @@ Legend: `[ ]` todo, `[~]` in progress, `[x]` done (Gate passed + evidence record
 - **Depends:** 1.1 · **Spec:** AGENTS.md §7
 - **Files:** Create `src/lib/webhooks/signature.ts`, `src/lib/webhooks/__test__/signature.test.ts`.
 - **Deliverable:** `signPayload(secret, rawBytes)` → `sha256=<64 lowercase hex>` using HMAC-SHA256 over exact bytes; `verifySignature(secret, rawBytes, header)` → `valid|invalid|missing`; strict `/^sha256=([0-9a-f]{64})$/i`, `crypto.timingSafeEqual`; known test vector asserted.
-- **Steps:** [x] failing unit tests (known vector, valid, invalid, missing, malformed, binary payload) → [x] FAIL → [x] implement → [x] PASS → [ ] commit `feat(webhooks): HMAC signature verification`
+- **Steps:** [x] failing unit tests (known vector, valid, invalid, missing, malformed, binary payload) → [x] FAIL → [x] implement → [x] PASS → [x] commit `feat(webhooks): HMAC signature verification` (`e14877f`)
 - **Gate:** all signature states + constant-time comparison tested.
 - **Evidence:**
   - RED: signature suite exited 1 because the implementation module did not exist.
@@ -152,7 +152,12 @@ Legend: `[ ]` todo, `[~]` in progress, `[x]` done (Gate passed + evidence record
 - **Deliverable:** resolve endpoint by slug (404 `endpoint_not_found`), inactive 410 `endpoint_disabled`, non-POST 405 + `Allow: POST`, body >1MB 413 `payload_too_large`, headers >32KB 431 `headers_too_large`, any content type; lowercased headers joined with `", "`, exact `bytea` body + UTF-8 `bodyText`/`isBinary`, signature verdict stored; if `forwardUrl` non-null insert attempt #1 `initial` + queued job in same transaction; return `202 { id }`; never await outbound fetch in handler.
 - **Steps:** [ ] failing integration tests (all status codes, binary preservation, header normalization, signature verdicts, job creation, global fetch not called during ingest) → [ ] FAIL → [ ] implement → [ ] PASS → [ ] commit `feat(ingest): bounded raw-body webhook capture`
 - **Gate:** every §7 error code asserted; raw bytes preserved for forwarding.
-- **Evidence:** <!-- paste real outputs -->
+- **Evidence (P0 progress only; task remains open for deferred P2 errors):**
+  - RED: `bun run test src/lib/ingest/__test__/handler.test.ts` exited 1 because the handler module did not exist.
+  - GREEN: `8 passed` tests cover signed/unsigned captures, exact body bytes/text, header normalization and duplicate joining, binary data, transactional initial attempt/job creation, declared and streaming 413 limits, unknown slug, and no outbound fetch during ingest.
+  - Installed `srvx` 1.0.8 exposes Node bodies lazily (`dist/adapters/node.mjs:437–449`) from a `ReadableStream`, so the handler limits while consuming chunks and cancels oversized streams (`handler.ts`). Remaining §7 matrix (inactive 410, non-POST 405/Allow, 431 header limit) is deferred to P2 and this task is not ticked.
+  - `bun run lint && bun run typecheck && bun run test && bun run build` exited 0: `13 passed` files, `83 passed` tests, production build succeeded.
+  - Live production server check on port 3001 with local PostgreSQL 16: a signed `POST /hooks/{slug}` returned `202 {"id":"8603f02a-deb7-4cdc-a465-c628aab214f4"}`; the stored row was `POST`, `valid`, 33 bytes/33 body_size, with the exact JSON text and signature header stored. Temporary check row cleaned up.
 
 ### [ ] TASK-1.4 — Forwarding helpers, SSRF guard, durable retry worker
 
