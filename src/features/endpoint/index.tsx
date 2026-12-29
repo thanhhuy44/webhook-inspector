@@ -12,7 +12,7 @@ export const EndpointsPage = ({
   searchParams: EndpointListSearch;
 }): ReactNode => (
   <EndpointContextProvider searchParams={searchParams}>
-    <div className="space-y-6">
+    <div className="space-y-4">
       <EndpointHeader />
       <EndpointFilter />
       <EndpointTable />

@@ -19,12 +19,12 @@ const signatureConfig: Record<SignatureBadgeStatus, BadgeConfig> = {
   valid: {
     label: "Valid",
     variant: "default",
-    className: "bg-emerald-600/15 text-emerald-700 dark:text-emerald-400",
+    className: "bg-emerald-600/15 text-emerald-800 dark:text-emerald-400",
   },
   invalid: {
     label: "Invalid",
     variant: "destructive",
-    className: "",
+    className: "text-red-700 dark:text-red-400",
   },
   missing: {
     label: "Missing",
@@ -37,12 +37,12 @@ const forwardConfig: Record<ForwardBadgeStatus, BadgeConfig> = {
   succeeded: {
     label: "Succeeded",
     variant: "default",
-    className: "bg-emerald-600/15 text-emerald-700 dark:text-emerald-400",
+    className: "bg-emerald-600/15 text-emerald-800 dark:text-emerald-400",
   },
   failed: {
     label: "Failed",
     variant: "destructive",
-    className: "",
+    className: "text-red-700 dark:text-red-400",
   },
   running: {
     label: "Running",
@@ -52,7 +52,7 @@ const forwardConfig: Record<ForwardBadgeStatus, BadgeConfig> = {
   pending: {
     label: "Pending",
     variant: "default",
-    className: "bg-amber-600/15 text-amber-700 dark:text-amber-400",
+    className: "bg-amber-600/15 text-amber-800 dark:text-amber-400",
   },
   not_forwarded: {
     label: "Not forwarded",

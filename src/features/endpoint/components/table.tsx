@@ -27,7 +27,7 @@ const absoluteUrl = (path: string): string =>
 
 const StatusBadge = ({ active }: { active: boolean }): ReactNode =>
   active ? (
-    <Badge className="bg-emerald-600/15 text-emerald-700 dark:text-emerald-400">
+    <Badge className="bg-emerald-600/15 text-emerald-800 dark:text-emerald-400">
       Active
     </Badge>
   ) : (
@@ -55,10 +55,10 @@ export const EndpointTable = (): ReactNode => {
         className="border-destructive/20 bg-destructive/10 flex flex-col items-start gap-3 rounded-xl border p-5 text-sm"
       >
         <div>
-          <p className="text-destructive font-medium">
+          <p className="text-red-700 dark:text-destructive font-medium">
             Could not load endpoints.
           </p>
-          <p className="text-muted-foreground mt-1">
+          <p className="text-foreground mt-1">
             Check your connection and try again.
           </p>
         </div>
@@ -85,7 +85,7 @@ export const EndpointTable = (): ReactNode => {
   );
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       <div className="bg-card overflow-hidden rounded-xl border">
         <Table aria-label="Endpoints">
           <TableHeader>
@@ -127,7 +127,7 @@ export const EndpointTable = (): ReactNode => {
               </TableRow>
             ) : items.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={7} className="p-8 text-center">
+                <TableCell colSpan={7} className="p-6 text-center sm:p-8">
                   <div className="mx-auto max-w-sm space-y-3">
                     <p className="font-medium">No endpoints yet.</p>
                     <p className="text-muted-foreground text-sm leading-6">
@@ -136,7 +136,7 @@ export const EndpointTable = (): ReactNode => {
                     </p>
                     <Button
                       type="button"
-                      className="min-h-11"
+                      className="min-h-11 sm:min-h-9"
                       onClick={(): void => setAction("create")}
                     >
                       Create your first endpoint
@@ -214,7 +214,7 @@ export const EndpointTable = (): ReactNode => {
       </div>
 
       {!showInitialLoading && !isError ? (
-        <div className="text-muted-foreground flex flex-col gap-3 px-1 text-sm sm:flex-row sm:items-center sm:justify-between">
+        <div className="text-muted-foreground flex flex-col gap-2 px-1 text-sm sm:flex-row sm:items-center sm:justify-between">
           <p>
             Showing{" "}
             <span className="text-foreground font-medium">{showingFrom}</span>{" "}

@@ -89,7 +89,7 @@ const SearchFilters = ({
   }, [draft, value, setSearch]);
 
   return (
-    <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end">
+    <div className="bg-card flex flex-col gap-3 rounded-xl border p-3 sm:flex-row sm:flex-wrap sm:items-end sm:p-4">
       <label className="grid min-w-0 flex-1 gap-1.5 text-sm sm:min-w-56">
         <span className="font-medium">{label}</span>
         <Input
@@ -111,7 +111,7 @@ const SearchFilters = ({
         <Button
           type="button"
           variant="outline"
-          className="min-h-11"
+          className="min-h-11 sm:min-h-9"
           onClick={clear}
         >
           Reset filters

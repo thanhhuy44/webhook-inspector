@@ -31,7 +31,7 @@ export const DeliveryTabs = (): ReactNode => {
         role="alert"
         className="border-destructive/20 bg-destructive/10 flex flex-col items-start gap-3 rounded-xl border p-5 text-sm"
       >
-        <p className="text-destructive font-medium">
+        <p className="text-red-700 dark:text-destructive font-medium">
           Could not load delivery details.
         </p>
         <Button
@@ -49,18 +49,27 @@ export const DeliveryTabs = (): ReactNode => {
   }
 
   return (
-    <Tabs defaultValue="body" className="gap-4">
+    <Tabs defaultValue="body" className="gap-3">
       <TabsList
         variant="line"
-        className="h-auto w-full justify-start gap-1 border-b bg-transparent p-0"
+        className="h-auto w-full justify-start gap-1 overflow-x-auto border-b bg-transparent p-0"
       >
-        <TabsTrigger value="body" className="min-h-11 px-4 sm:min-h-9">
+        <TabsTrigger
+          value="body"
+          className="min-h-11 shrink-0 px-3 sm:min-h-9 sm:px-4"
+        >
           Body
         </TabsTrigger>
-        <TabsTrigger value="headers" className="min-h-11 px-4 sm:min-h-9">
+        <TabsTrigger
+          value="headers"
+          className="min-h-11 shrink-0 px-3 sm:min-h-9 sm:px-4"
+        >
           Headers
         </TabsTrigger>
-        <TabsTrigger value="attempts" className="min-h-11 px-4 sm:min-h-9">
+        <TabsTrigger
+          value="attempts"
+          className="min-h-11 shrink-0 px-3 sm:min-h-9 sm:px-4"
+        >
           Attempts
           <span className="bg-muted text-muted-foreground rounded px-1.5 py-0.5 text-xs tabular-nums">
             {delivery.attempts.length}

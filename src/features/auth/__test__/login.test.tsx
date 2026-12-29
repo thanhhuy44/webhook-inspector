@@ -57,6 +57,36 @@ describe("LoginPage Component", () => {
     );
   });
 
+  it("renders the shared auth card layout with brand, footer, and native fields", () => {
+    const { container } = render(<LoginPage />);
+
+    expect(container.querySelector("[data-slot='card']")).not.toBeNull();
+    expect(
+      screen.getByRole("link", { name: "Webhook Inspector" }),
+    ).toHaveAttribute("href", "/");
+    expect(
+      screen.getByText("Sign In", { selector: "[data-slot='card-title']" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Enter your email and password to access your account.",
+        { selector: "[data-slot='card-description']" },
+      ),
+    ).toBeInTheDocument();
+    expect(container.querySelector("[data-slot='card-footer']")).not.toBeNull();
+    expect(screen.getByRole("link", { name: /sign up/i })).toHaveAttribute(
+      "href",
+      "/register",
+    );
+
+    const email = screen.getByLabelText(/email/i);
+    const password = screen.getByLabelText(/password/i);
+    expect(email.tagName).toBe("INPUT");
+    expect(email).toHaveAttribute("type", "email");
+    expect(password.tagName).toBe("INPUT");
+    expect(password).toHaveAttribute("type", "password");
+  });
+
   it("shows validation error for invalid email", async () => {
     const user = userEvent.setup();
     render(<LoginPage />);
@@ -109,6 +139,9 @@ describe("LoginPage Component", () => {
     await user.type(screen.getByLabelText(/password/i), "wrongpassword");
     await user.click(screen.getByRole("button", { name: "Sign In" }));
 
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Invalid email or password",
+    );
     await waitFor(() => {
       expect(toast.error).toHaveBeenCalledWith("Invalid email or password");
     });

@@ -61,6 +61,42 @@ describe("Register Component", () => {
     );
   });
 
+  it("renders the shared auth card layout with brand, footer, and native fields", () => {
+    const { container } = render(<Register />);
+
+    expect(container.querySelector("[data-slot='card']")).not.toBeNull();
+    expect(
+      screen.getByRole("link", { name: "Webhook Inspector" }),
+    ).toHaveAttribute("href", "/");
+    expect(
+      screen.getByText("Create an account", {
+        selector: "[data-slot='card-title']",
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("Enter your information below to create your account.", {
+        selector: "[data-slot='card-description']",
+      }),
+    ).toBeInTheDocument();
+    expect(container.querySelector("[data-slot='card-footer']")).not.toBeNull();
+    expect(screen.getByRole("link", { name: /sign in/i })).toHaveAttribute(
+      "href",
+      "/login",
+    );
+
+    const name = screen.getByLabelText(/^name/i);
+    const email = screen.getByLabelText(/^email/i);
+    const password = screen.getByLabelText(/^password/i);
+    const confirmPassword = screen.getByLabelText(/confirm password/i);
+    expect(name.tagName).toBe("INPUT");
+    expect(email.tagName).toBe("INPUT");
+    expect(email).toHaveAttribute("type", "email");
+    expect(password.tagName).toBe("INPUT");
+    expect(password).toHaveAttribute("type", "password");
+    expect(confirmPassword.tagName).toBe("INPUT");
+    expect(confirmPassword).toHaveAttribute("type", "password");
+  });
+
   it("shows error when passwords do not match", async () => {
     const user = userEvent.setup();
     render(<Register />);
@@ -120,6 +156,9 @@ describe("Register Component", () => {
     await user.type(screen.getByLabelText(/confirm password/i), "password123");
     await user.click(screen.getByRole("button", { name: "Sign Up" }));
 
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Email already in use",
+    );
     await waitFor(() => {
       expect(toast.error).toHaveBeenCalledWith("Email already in use");
     });

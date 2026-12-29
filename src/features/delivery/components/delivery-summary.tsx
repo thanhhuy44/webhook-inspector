@@ -38,7 +38,7 @@ export const DeliverySummary = (): ReactNode => {
       <div className="space-y-4" role="status" aria-label="Loading delivery">
         <Skeleton className="h-5 w-36" />
         <Skeleton className="h-9 w-56" />
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
           {[0, 1, 2, 3, 4, 5].map((card: number) => (
             <Skeleton key={card} className="h-24 w-full" />
           ))}
@@ -53,7 +53,9 @@ export const DeliverySummary = (): ReactNode => {
         role="alert"
         className="border-destructive/20 bg-destructive/10 flex flex-col items-start gap-3 rounded-xl border p-5 text-sm"
       >
-        <p className="text-destructive font-medium">Could not load delivery.</p>
+        <p className="text-red-700 dark:text-destructive font-medium">
+          Could not load delivery.
+        </p>
         <div className="flex flex-wrap gap-2">
           <Button
             type="button"
@@ -91,8 +93,8 @@ export const DeliverySummary = (): ReactNode => {
   const isReplaying = replayMutation.isPending;
 
   return (
-    <section className="space-y-6" aria-labelledby="delivery-heading">
-      <div className="space-y-3">
+    <section className="space-y-4" aria-labelledby="delivery-heading">
+      <div className="space-y-2.5">
         <Link
           to="/endpoints/$endpointId"
           params={{ endpointId: delivery.endpointId }}
@@ -101,7 +103,7 @@ export const DeliverySummary = (): ReactNode => {
           <ArrowLeftIcon className="size-4" aria-hidden="true" />
           Back to {delivery.endpoint.name}
         </Link>
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div className="min-w-0 space-y-1">
             <h1
               id="delivery-heading"
@@ -149,12 +151,12 @@ export const DeliverySummary = (): ReactNode => {
         </div>
       </div>
 
-      <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        <div className="bg-card rounded-xl border p-4">
+      <dl className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="bg-card rounded-xl border p-3">
           <dt className="text-muted-foreground text-xs font-medium">
             Signature
           </dt>
-          <dd className="mt-2 flex flex-wrap items-center gap-2">
+          <dd className="mt-1.5 flex flex-wrap items-center gap-2">
             <SignatureBadge status={delivery.signatureStatus} />
             {delivery.signatureHeader ? (
               <span className="text-muted-foreground font-mono text-xs">
@@ -164,11 +166,11 @@ export const DeliverySummary = (): ReactNode => {
             ) : null}
           </dd>
         </div>
-        <div className="bg-card rounded-xl border p-4">
+        <div className="bg-card rounded-xl border p-3">
           <dt className="text-muted-foreground text-xs font-medium">
             Forwarding
           </dt>
-          <dd className="mt-2 flex flex-wrap items-center gap-2">
+          <dd className="mt-1.5 flex flex-wrap items-center gap-2">
             <ForwardStatusBadge status={forwardStatus} />
             {latestAttempt?.responseStatus != null ? (
               <span className="text-muted-foreground text-xs tabular-nums">
@@ -182,29 +184,29 @@ export const DeliverySummary = (): ReactNode => {
             ) : null}
           </dd>
         </div>
-        <div className="bg-card rounded-xl border p-4">
+        <div className="bg-card rounded-xl border p-3">
           <dt className="text-muted-foreground text-xs font-medium">
             Received
           </dt>
-          <dd className="mt-2 text-sm">
+          <dd className="mt-1.5 text-sm">
             {formatTimestamp(delivery.receivedAt)}
           </dd>
         </div>
-        <div className="bg-card rounded-xl border p-4">
+        <div className="bg-card rounded-xl border p-3">
           <dt className="text-muted-foreground text-xs font-medium">Method</dt>
-          <dd className="mt-2 font-mono text-sm">{delivery.method}</dd>
+          <dd className="mt-1.5 font-mono text-sm">{delivery.method}</dd>
         </div>
-        <div className="bg-card rounded-xl border p-4">
+        <div className="bg-card rounded-xl border p-3">
           <dt className="text-muted-foreground text-xs font-medium">
             Body size
           </dt>
-          <dd className="mt-2 text-sm">{formatBytes(delivery.bodySize)}</dd>
+          <dd className="mt-1.5 text-sm">{formatBytes(delivery.bodySize)}</dd>
         </div>
-        <div className="bg-card min-w-0 rounded-xl border p-4">
+        <div className="bg-card min-w-0 rounded-xl border p-3">
           <dt className="text-muted-foreground text-xs font-medium">
             Content type
           </dt>
-          <dd className="mt-2 font-mono text-sm break-all">
+          <dd className="mt-1.5 font-mono text-sm break-all">
             {delivery.contentType ?? "Not provided"}
           </dd>
         </div>

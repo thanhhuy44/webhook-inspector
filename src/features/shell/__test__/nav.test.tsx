@@ -1,9 +1,13 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ShellFrame } from "@/features/shell";
 import * as ContextModule from "@/features/shell/context";
+
+vi.mock("next-themes", () => ({
+  useTheme: () => ({ resolvedTheme: "light", setTheme: vi.fn() }),
+}));
 
 const signOut = vi.fn();
 
@@ -36,6 +40,17 @@ describe("authenticated shell", () => {
     expect(screen.getByText("taylor@example.com")).toBeInTheDocument();
     expect(screen.getByRole("main")).toHaveTextContent("Page content");
     expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
+  });
+
+  it("renders the theme toggle inside the authenticated header", async () => {
+    render(<ShellFrame>Page content</ShellFrame>);
+
+    const header = screen.getByRole("banner");
+    expect(
+      await within(header).findByRole("button", {
+        name: "Switch to dark theme",
+      }),
+    ).toBeInTheDocument();
   });
 
   it("invokes the context sign-out action", async () => {

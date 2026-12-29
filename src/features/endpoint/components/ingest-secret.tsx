@@ -24,7 +24,7 @@ const SecretField = ({ secret }: { secret: string }): ReactNode => {
   const [revealed, setRevealed] = useState(false);
 
   return (
-    <div className="space-y-2">
+    <div className="space-y-1.5">
       <div className="flex flex-wrap items-center gap-2">
         <code className="bg-muted min-w-0 flex-1 rounded-md px-3 py-2 font-mono text-sm break-all">
           {revealed ? secret : "••••••••"}
@@ -73,7 +73,9 @@ export const IngestSecretPanel = (): ReactNode => {
         role="alert"
         className="border-destructive/20 bg-destructive/10 flex flex-col items-start gap-3 rounded-xl border p-5 text-sm"
       >
-        <p className="text-destructive font-medium">Could not load endpoint.</p>
+        <p className="text-red-700 dark:text-destructive font-medium">
+          Could not load endpoint.
+        </p>
         <div className="flex flex-wrap gap-2">
           <Button
             type="button"
@@ -97,8 +99,8 @@ export const IngestSecretPanel = (): ReactNode => {
   }
 
   return (
-    <section className="space-y-6">
-      <div className="space-y-3">
+    <section className="space-y-4">
+      <div className="space-y-2.5">
         <Link
           to="/endpoints"
           className="text-muted-foreground focus-visible:ring-ring inline-flex min-h-9 items-center gap-1 rounded-md text-sm underline-offset-4 hover:underline focus-visible:ring-2"
@@ -111,7 +113,7 @@ export const IngestSecretPanel = (): ReactNode => {
             {endpoint.name}
           </h1>
           {endpoint.active ? (
-            <Badge className="bg-emerald-600/15 text-emerald-700 dark:text-emerald-400">
+            <Badge className="bg-emerald-600/15 text-emerald-800 dark:text-emerald-400">
               Active
             </Badge>
           ) : (
@@ -133,8 +135,8 @@ export const IngestSecretPanel = (): ReactNode => {
             forwarding begins.
           </CardDescription>
         </CardHeader>
-        <CardContent className="space-y-6">
-          <div className="space-y-2">
+        <CardContent className="space-y-4">
+          <div className="space-y-1.5">
             <h2 className="text-sm font-medium">Ingest URL</h2>
             <div className="flex flex-wrap items-center gap-2">
               <code className="bg-muted min-w-0 flex-1 rounded-md px-3 py-2 font-mono text-sm break-all">
@@ -150,7 +152,7 @@ export const IngestSecretPanel = (): ReactNode => {
               Copy uses the current site address as the origin.
             </p>
           </div>
-          <div className="space-y-2">
+          <div className="space-y-1.5">
             <h2 className="text-sm font-medium">Signing secret</h2>
             <SecretField key={endpoint.secret} secret={endpoint.secret} />
           </div>

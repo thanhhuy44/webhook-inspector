@@ -35,7 +35,7 @@ export const DeliveryBodyPanel = ({
           </p>
           <CopyButton value={base64} label="Base64 body" variant="outline" />
         </div>
-        <pre className="bg-muted/40 overflow-x-auto rounded-lg border p-4 font-mono text-xs leading-6 break-all whitespace-pre-wrap">
+        <pre className="bg-muted/40 overflow-x-auto rounded-lg border p-3 font-mono text-xs leading-6 break-all whitespace-pre-wrap">
           <code>{base64}</code>
         </pre>
       </div>
@@ -62,7 +62,7 @@ export const DeliveryBodyPanel = ({
         </div>
         <CopyButton value={rawText} label="Body" variant="outline" />
       </div>
-      <pre className="bg-muted/40 overflow-x-auto rounded-lg border p-4 font-mono text-xs leading-6 break-words whitespace-pre-wrap">
+      <pre className="bg-muted/40 overflow-x-auto rounded-lg border p-3 font-mono text-xs leading-6 break-words whitespace-pre-wrap">
         <code>{displayed}</code>
       </pre>
     </div>

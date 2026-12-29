@@ -1,18 +1,12 @@
 import type { ReactNode } from "react";
 
-import { buttonVariants } from "@/components/ui/button";
-import { useHomeContext } from "@/features/home/context";
-import { cn } from "@/lib/utils";
+import { LandingNavbar } from "./navbar";
 
 export const HomeContent = (): ReactNode => {
-  const { signInHref, registerHref } = useHomeContext();
-
   return (
-    <div className="mx-auto min-h-svh max-w-6xl px-6">
-      <header className="flex min-h-20 items-center border-b">
-        <span className="font-semibold tracking-tight">Webhook Inspector</span>
-      </header>
-      <main className="grid items-center gap-12 py-20 md:grid-cols-2 md:py-32">
+    <div className="min-h-svh">
+      <LandingNavbar />
+      <main className="mx-auto grid max-w-6xl items-center gap-12 px-6 py-16 md:grid-cols-2 md:py-24">
         <div>
           <h1 className="max-w-lg text-4xl leading-tight font-semibold tracking-tight text-balance sm:text-5xl">
             See exactly what arrived.
@@ -22,23 +16,6 @@ export const HomeContent = (): ReactNode => {
             forwarding attempt. Replay the original payload when you need to try
             again.
           </p>
-          <div className="mt-8 flex flex-wrap gap-3">
-            <a
-              className={cn(buttonVariants(), "min-h-11 px-5")}
-              href={signInHref}
-            >
-              Sign in
-            </a>
-            <a
-              className={cn(
-                buttonVariants({ variant: "outline" }),
-                "min-h-11 px-5",
-              )}
-              href={registerHref}
-            >
-              Create an account
-            </a>
-          </div>
         </div>
         <figure className="min-w-0 overflow-hidden rounded-xl border">
           <figcaption className="bg-muted/50 border-b px-5 py-4 text-sm font-medium">

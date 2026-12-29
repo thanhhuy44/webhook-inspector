@@ -56,7 +56,7 @@ export const EndpointDeliveriesTable = (): ReactNode => {
   const curl = `curl -X POST '${ingestUrl ?? ""}' -H 'Content-Type: application/json' -d '{"hello":"world"}'`;
 
   return (
-    <section className="space-y-4" aria-labelledby="deliveries-heading">
+    <section className="space-y-3" aria-labelledby="deliveries-heading">
       <div>
         <h2
           id="deliveries-heading"
@@ -64,7 +64,7 @@ export const EndpointDeliveriesTable = (): ReactNode => {
         >
           Deliveries
         </h2>
-        <p className="text-muted-foreground mt-1 text-sm">
+        <p className="text-muted-foreground mt-0.5 text-sm">
           Captured requests appear here automatically.
         </p>
       </div>
@@ -75,10 +75,10 @@ export const EndpointDeliveriesTable = (): ReactNode => {
           className="border-destructive/20 bg-destructive/10 flex flex-col items-start gap-3 rounded-xl border p-5 text-sm"
         >
           <div>
-            <p className="text-destructive font-medium">
+            <p className="text-red-700 dark:text-destructive font-medium">
               Could not load deliveries.
             </p>
-            <p className="text-muted-foreground mt-1">
+            <p className="text-foreground mt-1">
               Check your connection and try again.
             </p>
           </div>
@@ -97,7 +97,7 @@ export const EndpointDeliveriesTable = (): ReactNode => {
         <>
           <div className="bg-card overflow-hidden rounded-xl border">
             {!showInitialLoading && items.length === 0 ? (
-              <div className="mx-auto max-w-xl space-y-3 p-6 text-center">
+              <div className="mx-auto max-w-xl space-y-3 p-5 text-center sm:p-6">
                 <p className="font-medium">
                   {filtered
                     ? "No deliveries match these filters."
@@ -210,7 +210,7 @@ export const EndpointDeliveriesTable = (): ReactNode => {
           </div>
 
           {!showInitialLoading ? (
-            <div className="text-muted-foreground flex flex-col gap-3 px-1 text-sm sm:flex-row sm:items-center sm:justify-between">
+            <div className="text-muted-foreground flex flex-col gap-2 px-1 text-sm sm:flex-row sm:items-center sm:justify-between">
               <p>
                 Showing{" "}
                 <span className="text-foreground font-medium">

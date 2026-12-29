@@ -23,7 +23,7 @@ export const DeliveryHeadersPanel = ({
 
   if (entries.length === 0) {
     return (
-      <p className="text-muted-foreground rounded-lg border border-dashed p-6 text-center text-sm">
+      <p className="text-muted-foreground rounded-lg border border-dashed p-5 text-center text-sm">
         No headers were captured.
       </p>
     );

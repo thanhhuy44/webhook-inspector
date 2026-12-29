@@ -286,3 +286,22 @@ Legend: `[ ]` todo, `[~]` in progress, `[x]` done (Gate passed + evidence record
   - Review fixes (Important): whole-branch review found the 32KB header check counted merged Fetch headers (undercounting duplicated header lines) and OpenAPI `onError` logged full Drizzle errors containing bound query params/secrets. Added raw `req.rawHeaders` accounting (test with 6000 duplicate lines RED→GREEN 431) and sanitized logger `safeErrorLabel`/`logOpenApiError` that only emits safe error name/code (test proves secret/bound params absent; RED→GREEN). Focused checks after fixes: 2 files / 24 tests, lint/typecheck pass. Minor findings deferred to ledger: SSR/client origin mismatch in empty curl hint, and unbounded DNS lookup timeout in SSRF guard.
   - Full local Gate after review fixes: `bun run lint && bun run typecheck && bun run test && bun run build && bun run test:e2e` exited 0; Vitest `45 passed` files / `323 passed` tests; Playwright `3 passed (19.4s)` on the production build. `bun run check` still reports only pre-existing `opencode.jsonc` formatting. Measured numbers in README match these runs.
   - Final deployment after review: commits `a27ef90` + `2319165` pushed; Coolify deploy `hgvo0ghznk8fdpvthth3pmjp` from `2319165` finished with pre-deployment migrate and healthcheck healthy, app status `running:healthy`. Post-deploy live checks: `/healthz` → `{"ok":true}`, README OpenSSL curl → `202` valid delivery, headless Chromium login + seeded `502 → 200` chain + Replay Attempt #4 Succeeded 200 against public `/demo/receiver` with `ALLOW_PRIVATE_FORWARD=false`. Final CI runs `51772786911` (main) and `51772790340` (feature) succeeded.
+
+---
+
+## Phase 3 — UI refresh
+
+### [x] TASK-3.1 — Deep Purple UI refresh
+
+- **Depends:** 2.3 · **Spec:** AGENTS.md §11
+- **Files:** `src/components/`, `src/features/auth/`, `src/features/delivery/`, `src/features/endpoint/`, `src/features/home/`, `src/features/shell/`, `src/routes/__root.tsx` and their tests.
+- **Deliverable:** Deep Purple palette/theme toggle (committed in `3f14b02`), refreshed landing/auth/shell/endpoint/delivery UI with accessible responsive controls and keyboard navigation.
+- **Gate:** lint, typecheck, unit/integration tests, production build, Playwright 3 flows, Chromium responsive/theme/a11y smoke, and 21st check all pass.
+- **Evidence:**
+  - `bun run lint` exited 0; `bun run typecheck` exited 0; `bun run test` passed 48 files / 332 tests against isolated Postgres.
+  - `bun run build` exited 0; `.output/server/index.mjs` SHA256 `565f105468204dcd2fb9e9bd8d0e9cd5d2123d74676f9861d2b47ef25b663d05`; emitted `styles-D51wEki5.css` SHA256 `df2a3ef1055351f15681ebf31301086230e643bbeaba0d0159efdf32f898b9ef`.
+  - Targeted Prettier passed (excluding ignored UI primitives); `git diff --check` clean.
+  - Frozen Playwright `bun run test:e2e -- --reporter=list`: 3 passed (20.7s) covering inspect/replay/create.
+  - Chromium smoke: no document overflow at 390/1440 across main screens; theme persists and honors system; keyboard mobile menu works; focus visible; no hydration diagnostics.
+  - 21st check: 0 errors, advisory warnings only.
+  - No code changes made during this docs-only evidence append; ignored spec/plan docs remain untracked, no `.env`, lockfile or dependency changes.

@@ -43,7 +43,7 @@ export const EndpointControls = (): ReactNode => {
         aria-label="Endpoint active"
         aria-checked={endpoint.active}
         variant="outline"
-        className="min-h-11"
+        className="min-h-11 sm:min-h-9"
         disabled={isPending}
         onClick={(): void =>
           updateMutation.mutate({ id: endpoint.id, active: !endpoint.active })
@@ -54,7 +54,7 @@ export const EndpointControls = (): ReactNode => {
       <Button
         type="button"
         variant="outline"
-        className="min-h-11"
+        className="min-h-11 sm:min-h-9"
         disabled={isPending}
         onClick={(): void => open("update")}
       >
@@ -63,7 +63,7 @@ export const EndpointControls = (): ReactNode => {
       <Button
         type="button"
         variant="outline"
-        className="min-h-11"
+        className="min-h-11 sm:min-h-9"
         disabled={isPending}
         onClick={(): void => setRotationOpen(true)}
       >
@@ -72,7 +72,7 @@ export const EndpointControls = (): ReactNode => {
       <Button
         type="button"
         variant="destructive"
-        className="min-h-11"
+        className="min-h-11 sm:min-h-9"
         disabled={isPending}
         onClick={(): void => open("delete")}
       >

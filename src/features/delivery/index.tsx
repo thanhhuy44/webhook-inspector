@@ -9,7 +9,7 @@ const DeliveryPageContent = (): ReactNode => {
   const hasDelivery = Boolean(deliveryQuery.data) && !deliveryQuery.isError;
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-5">
       <DeliverySummary />
       {hasDelivery ? <DeliveryTabs /> : null}
     </div>

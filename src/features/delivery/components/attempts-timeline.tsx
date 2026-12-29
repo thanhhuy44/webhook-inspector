@@ -20,7 +20,7 @@ export const AttemptsTimeline = ({
 }: AttemptsTimelineProps): ReactNode => {
   if (attempts.length === 0) {
     return (
-      <div className="rounded-xl border border-dashed p-8 text-center">
+      <div className="rounded-xl border border-dashed p-6 text-center">
         <p className="font-medium">No forwarding attempts yet.</p>
         <p className="text-muted-foreground mt-1 text-sm leading-6">
           Attempts appear here when this endpoint starts forwarding or a replay
@@ -31,9 +31,9 @@ export const AttemptsTimeline = ({
   }
 
   return (
-    <ol aria-label="Forwarding attempts" className="space-y-3">
+    <ol aria-label="Forwarding attempts" className="space-y-2">
       {attempts.map((attempt: DeliveryAttempt) => (
-        <li key={attempt.id} className="bg-card rounded-xl border p-4">
+        <li key={attempt.id} className="bg-card rounded-xl border p-3 sm:p-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2">
               <h3 className="font-semibold">
@@ -54,7 +54,7 @@ export const AttemptsTimeline = ({
             </span>
           </div>
 
-          <dl className="mt-4 grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
+          <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-sm sm:grid-cols-4">
             <div>
               <dt className="text-muted-foreground text-xs">HTTP status</dt>
               <dd className="mt-1 font-mono tabular-nums">
